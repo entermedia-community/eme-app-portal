@@ -114,6 +114,18 @@ class EmeserverRecord {
     );
   }
 
+  /// The chat interface for this server: its base URL on port 50000.
+  /// Empty when no base URL is set. Any existing port or path on the
+  /// base URL is dropped in favour of `:50000` at the root.
+  String get chatUrl {
+    final raw = baseUrl.trim();
+    if (raw.isEmpty) return '';
+    final withScheme = raw.contains('://') ? raw : 'https://$raw';
+    final uri = Uri.tryParse(withScheme);
+    if (uri == null || uri.host.isEmpty) return '';
+    return '${uri.scheme}://${uri.host}:50000';
+  }
+
   /// A server counts as associated with the emeaiprofessional table when it
   /// references an AiProfessional directly, or when it runs on a deployment
   /// host that an AiProfessional record points at.

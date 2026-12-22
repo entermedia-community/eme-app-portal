@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/open_link.dart';
 import '../core/ph.dart';
 import '../models/emeserver_record.dart';
 import '../providers/portal_provider.dart';
@@ -101,7 +102,24 @@ class _ServerCard extends StatelessWidget {
               ),
           ],
         ),
-        trailing: const Icon(Ph.pencilSimple, size: 20),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: server.chatUrl.isEmpty
+                  ? 'No base URL set'
+                  : 'Open chat',
+              onPressed: server.chatUrl.isEmpty
+                  ? null
+                  : () => openInNewTab(server.chatUrl),
+              icon: const Icon(Ph.chatDots, size: 20),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Icon(Ph.pencilSimple, size: 20),
+            ),
+          ],
+        ),
         isThreeLine: subtitles.length > 2,
       ),
     );

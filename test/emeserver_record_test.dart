@@ -77,6 +77,45 @@ void main() {
     });
   });
 
+  group('chatUrl', () {
+    test('points at the base URL on port 50000', () {
+      final record = EmeserverRecord.fromJson({
+        'id': 'a',
+        'name': 'A',
+        'baseurl': 'https://circles.eme.world',
+      });
+      expect(record.chatUrl, 'https://circles.eme.world:50000');
+    });
+
+    test('drops any existing port or path', () {
+      final record = EmeserverRecord.fromJson({
+        'id': 'a',
+        'name': 'A',
+        'baseurl': 'https://example.com:8443/site/mediadb',
+      });
+      expect(record.chatUrl, 'https://example.com:50000');
+    });
+
+    test('adds https when no scheme is given', () {
+      final record = EmeserverRecord.fromJson({
+        'id': 'a',
+        'name': 'A',
+        'baseurl': 'example.com',
+      });
+      expect(record.chatUrl, 'https://example.com:50000');
+    });
+
+    test('empty when no base URL is set', () {
+      expect(EmeserverRecord.fromJson({'id': 'a', 'name': 'A'}).chatUrl, '');
+      expect(
+        EmeserverRecord.fromJson(
+          {'id': 'a', 'name': 'A', 'baseurl': '   '},
+        ).chatUrl,
+        '',
+      );
+    });
+  });
+
   group('association rule', () {
     test('server referencing an AiProfessional is associated', () {
       final record = EmeserverRecord.fromJson({
