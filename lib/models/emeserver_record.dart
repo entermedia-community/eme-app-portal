@@ -29,6 +29,18 @@ class RecordRef {
   String toString() => name;
 }
 
+/// Parses a single reference value that the server stores as `{id, name}`
+/// or as a plain string id; null when absent or empty.
+RecordRef? refOrNull(dynamic json) {
+  if (json is String) {
+    return json.isEmpty ? null : RecordRef(id: json, name: json);
+  }
+  if (json is Map && '${json['id'] ?? ''}'.isNotEmpty) {
+    return RecordRef.fromJson(json);
+  }
+  return null;
+}
+
 List<RecordRef> refList(dynamic json) {
   if (json is List) {
     return json
@@ -50,6 +62,7 @@ class EmeserverRecord {
   final RecordRef? hostMachine;
   final List<RecordRef> aiProfessionals;
   final RecordRef? category;
+  final RecordRef? serverStatus;
   final int memberCount;
   final String statusColor;
   final String serverFunction;
@@ -64,6 +77,7 @@ class EmeserverRecord {
     this.hostMachine,
     this.aiProfessionals = const [],
     this.category,
+    this.serverStatus,
     this.memberCount = 0,
     this.statusColor = '',
     this.serverFunction = '',
@@ -84,6 +98,7 @@ class EmeserverRecord {
       category: json['servercategory'] == null
           ? null
           : RecordRef.fromJson(json['servercategory']),
+      serverStatus: refOrNull(json['serverstatus']),
       memberCount: int.tryParse('${json['membercount'] ?? 0}') ?? 0,
       statusColor: localizedText(json['statuscolor']),
       serverFunction: localizedText(json['serverfunction']),

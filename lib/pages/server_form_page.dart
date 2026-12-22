@@ -36,6 +36,7 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
 
   RecordRef? _host;
   final Set<RecordRef> _professionals = {};
+  RecordRef? _status;
   bool _saving = false;
   bool _initialized = false;
 
@@ -65,6 +66,12 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
       _professionals.add(
         portal.professionals.where((o) => o.id == p.id).firstOrNull ?? p,
       );
+    }
+    final status = widget.server?.serverStatus;
+    if (status != null) {
+      _status =
+          portal.serverStatuses.where((o) => o.id == status.id).firstOrNull ??
+          status;
     }
   }
 
@@ -132,6 +139,14 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
                     }),
                   ),
                   const SizedBox(height: 16),
+                  _RefDropdown(
+                    label: 'Server Status',
+                    options: portal.serverStatuses,
+                    selected: _status,
+                    allowNone: true,
+                    onChanged: (r) => setState(() => _status = r),
+                  ),
+                  const SizedBox(height: 16),
                   TextFormField(
                     controller: _memberCount,
                     decoration: const InputDecoration(labelText: 'Member count'),
@@ -171,6 +186,7 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
   Map<String, dynamic> _formData() {
     final host = _host;
     final hostRef = host == null ? null : {'id': host.id};
+    final statusRef = _status == null ? null : {'id': _status!.id};
     final professionals =
         _professionals.map((p) => {'id': p.id}).toList();
     final memberCount = _memberCount.text.trim();
@@ -184,6 +200,7 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
         if (_url.text.trim().isNotEmpty) 'servermediadburl': _url.text.trim(),
         'hostmachine': ?hostRef,
         if (professionals.isNotEmpty) 'emeaiprofessional': professionals,
+        'serverstatus': ?statusRef,
         if (memberCount.isNotEmpty) 'membercount': memberCount,
       };
     }
@@ -195,6 +212,7 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
       'servermediadburl': _url.text.trim(),
       'hostmachine': hostRef,
       'emeaiprofessional': professionals,
+      'serverstatus': statusRef,
       if (memberCount.isNotEmpty) 'membercount': memberCount,
     };
   }
@@ -238,6 +256,7 @@ class _RefDropdown extends StatelessWidget {
     required this.options,
     required this.selected,
     required this.onChanged,
+    this.allowNone = false,
   });
 
   final String label;
@@ -245,14 +264,19 @@ class _RefDropdown extends StatelessWidget {
   final RecordRef? selected;
   final ValueChanged<RecordRef?> onChanged;
 
+  /// When true, a "None" entry is offered to clear the selection.
+  final bool allowNone;
+
   @override
   Widget build(BuildContext context) {
-    return DropdownButtonFormField<RecordRef>(
+    return DropdownButtonFormField<RecordRef?>(
       initialValue: selected,
       decoration: InputDecoration(labelText: label),
       items: [
+        if (allowNone)
+          const DropdownMenuItem<RecordRef?>(value: null, child: Text('None')),
         for (final o in options)
-          DropdownMenuItem(value: o, child: Text(o.name)),
+          DropdownMenuItem<RecordRef?>(value: o, child: Text(o.name)),
       ],
       onChanged: onChanged,
     );

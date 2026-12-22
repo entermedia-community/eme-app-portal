@@ -78,9 +78,19 @@ class _ServerCard extends StatelessWidget {
             server.name.isEmpty ? '?' : server.name.substring(0, 1).toUpperCase(),
           ),
         ),
-        title: Text(server.name,
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w600)),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(server.name,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600)),
+            ),
+            if (server.serverStatus != null) ...[
+              const SizedBox(width: 8),
+              _StatusBadge(status: server.serverStatus!),
+            ],
+          ],
+        ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -93,6 +103,48 @@ class _ServerCard extends StatelessWidget {
         ),
         trailing: const Icon(Ph.pencilSimple, size: 20),
         isThreeLine: subtitles.length > 2,
+      ),
+    );
+  }
+}
+
+/// Small colored pill showing a server's status (serverstatus list value).
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.status});
+
+  final RecordRef status;
+
+  static const Map<String, Color> _colors = {
+    'requested': Colors.blue,
+    'created': Colors.teal,
+    'paying': Colors.green,
+    'expired': Colors.orange,
+    'deleted': Colors.red,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _colors[status.id] ?? Colors.grey;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            status.name.isEmpty ? status.id : status.name,
+            style: TextStyle(color: color, fontSize: 12),
+          ),
+        ],
       ),
     );
   }

@@ -8,8 +8,8 @@ final mediadbServiceProvider = Provider<MediadbService>((ref) {
 });
 
 /// Everything the Servers page needs: the emeserver rows, the AiProfessional
-/// rows they must be associated with, and the picklists for the new-server
-/// form (deployment hosts and AiProfessionals).
+/// rows they must be associated with, and the picklists for the server form
+/// (deployment hosts, AiProfessionals and server statuses).
 class PortalData {
   final List<EmeserverRecord> servers;
   final List<RecordRef> professionals;
@@ -18,11 +18,15 @@ class PortalData {
   final Set<String> professionalHostIds;
   final List<RecordRef> deploymentHosts;
 
+  /// The serverstatus list (Requested, Created, Paying, Expired, Deleted).
+  final List<RecordRef> serverStatuses;
+
   const PortalData({
     required this.servers,
     required this.professionals,
     required this.professionalHostIds,
     required this.deploymentHosts,
+    required this.serverStatuses,
   });
 
   /// Servers associated with the emeaiprofessional table: those that
@@ -40,6 +44,7 @@ class PortalDataNotifier extends AsyncNotifier<PortalData> {
     final serversJson = await service.search('emeserver');
     final professionalJson = await service.search('emeaiprofessional');
     final hostsJson = await service.search('deploymenthost');
+    final statusJson = await service.search('serverstatus');
 
     final hostIds = <String>{};
     for (final row in professionalJson) {
@@ -54,6 +59,7 @@ class PortalDataNotifier extends AsyncNotifier<PortalData> {
       professionals: professionalJson.map(RecordRef.fromJson).toList(),
       professionalHostIds: hostIds,
       deploymentHosts: hostsJson.map(RecordRef.fromJson).toList(),
+      serverStatuses: statusJson.map(RecordRef.fromJson).toList(),
     );
   }
 

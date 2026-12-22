@@ -34,6 +34,47 @@ void main() {
     });
   });
 
+  group('serverStatus parsing', () {
+    test('parses the list reference shape the server stores', () {
+      final record = EmeserverRecord.fromJson({
+        'id': 'a',
+        'name': 'A',
+        'serverstatus': {'id': 'created', 'name': {'en': 'Created'}},
+      });
+      expect(record.serverStatus?.id, 'created');
+      expect(record.serverStatus?.name, 'Created');
+    });
+
+    test('parses a plain string id', () {
+      final record = EmeserverRecord.fromJson({
+        'id': 'a',
+        'name': 'A',
+        'serverstatus': 'paying',
+      });
+      expect(record.serverStatus?.id, 'paying');
+      expect(record.serverStatus?.name, 'paying');
+    });
+
+    test('missing, null or empty status is null', () {
+      expect(
+        EmeserverRecord.fromJson({'id': 'a', 'name': 'A'}).serverStatus,
+        isNull,
+      );
+      expect(
+        EmeserverRecord.fromJson(
+          {'id': 'a', 'name': 'A', 'serverstatus': null},
+        ).serverStatus,
+        isNull,
+      );
+      expect(
+        EmeserverRecord.fromJson(
+          {'id': 'a', 'name': 'A', 'serverstatus': ''},
+        ).serverStatus,
+        isNull,
+      );
+    });
+  });
+
   group('association rule', () {
     test('server referencing an AiProfessional is associated', () {
       final record = EmeserverRecord.fromJson({
