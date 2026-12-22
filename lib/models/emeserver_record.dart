@@ -59,6 +59,7 @@ class EmeserverRecord {
   final String subtitle;
   final String serverDescription;
   final String serverMediaDbUrl;
+  final String baseUrl;
   final RecordRef? hostMachine;
   final List<RecordRef> aiProfessionals;
   final RecordRef? category;
@@ -74,6 +75,7 @@ class EmeserverRecord {
     this.subtitle = '',
     this.serverDescription = '',
     this.serverMediaDbUrl = '',
+    this.baseUrl = '',
     this.hostMachine,
     this.aiProfessionals = const [],
     this.category,
@@ -91,6 +93,7 @@ class EmeserverRecord {
       subtitle: localizedText(json['subtitle']),
       serverDescription: localizedText(json['serverdescription']),
       serverMediaDbUrl: localizedText(json['servermediadburl']),
+      baseUrl: localizedText(json['baseurl']),
       hostMachine: json['hostmachine'] == null
           ? null
           : RecordRef.fromJson(json['hostmachine']),

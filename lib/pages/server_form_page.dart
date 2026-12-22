@@ -31,6 +31,8 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
       TextEditingController(text: widget.server?.serverDescription ?? '');
   late final TextEditingController _url =
       TextEditingController(text: widget.server?.serverMediaDbUrl ?? '');
+  late final TextEditingController _baseUrl =
+      TextEditingController(text: widget.server?.baseUrl ?? '');
   late final TextEditingController _memberCount =
       TextEditingController(text: '${widget.server?.memberCount ?? 0}');
 
@@ -46,6 +48,7 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
     _subtitle.dispose();
     _description.dispose();
     _url.dispose();
+    _baseUrl.dispose();
     _memberCount.dispose();
     super.dispose();
   }
@@ -121,6 +124,15 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
                     keyboardType: TextInputType.url,
                   ),
                   const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _baseUrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Base URL',
+                      hintText: 'https://example.com',
+                    ),
+                    keyboardType: TextInputType.url,
+                  ),
+                  const SizedBox(height: 16),
                   _RefDropdown(
                     label: 'Host machine',
                     options: portal.deploymentHosts,
@@ -190,6 +202,7 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
     final professionals =
         _professionals.map((p) => {'id': p.id}).toList();
     final memberCount = _memberCount.text.trim();
+    final baseUrl = _baseUrl.text.trim();
 
     if (!widget.isEdit) {
       return {
@@ -198,6 +211,7 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
         if (_description.text.trim().isNotEmpty)
           'serverdescription': _description.text.trim(),
         if (_url.text.trim().isNotEmpty) 'servermediadburl': _url.text.trim(),
+        if (baseUrl.isNotEmpty) 'baseurl': baseUrl,
         'hostmachine': ?hostRef,
         if (professionals.isNotEmpty) 'emeaiprofessional': professionals,
         'serverstatus': ?statusRef,
@@ -210,6 +224,7 @@ class _ServerFormPageState extends ConsumerState<ServerFormPage> {
       'subtitle': _subtitle.text.trim(),
       'serverdescription': _description.text.trim(),
       'servermediadburl': _url.text.trim(),
+      'baseurl': baseUrl,
       'hostmachine': hostRef,
       'emeaiprofessional': professionals,
       'serverstatus': statusRef,

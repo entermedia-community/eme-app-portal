@@ -10,6 +10,7 @@ void main() {
         'subtitle': {'en': 'A server'},
         'serverdescription': {'en': 'Desc'},
         'servermediadburl': 'https://circles.eme.world/site/mediadb',
+        'baseurl': 'https://circles.eme.world',
         'hostmachine': {'id': 'm51', 'name': {'en': 'm51'}},
         'emeaiprofessional': [
           {'id': 'AaKfDnCIwC_PN3wuaW48', 'name': {'en': 'Level Up'}},
@@ -21,6 +22,7 @@ void main() {
       expect(record.id, 'AaKfDs7XwC_PN3wuaW4-');
       expect(record.name, 'Circles');
       expect(record.hostMachine?.id, 'm51');
+      expect(record.baseUrl, 'https://circles.eme.world');
       expect(record.aiProfessionals.single.name, 'Level Up');
       expect(record.memberCount, 3);
     });
