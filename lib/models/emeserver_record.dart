@@ -26,6 +26,12 @@ class RecordRef {
   static String _localizedName(dynamic name) => localizedText(name);
 
   @override
+  bool operator ==(Object other) => other is RecordRef && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
   String toString() => name;
 }
 

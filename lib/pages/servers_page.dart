@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/open_link.dart';
 import '../core/ph.dart';
+import '../models/emeapp_record.dart';
 import '../models/emeserver_record.dart';
 import '../providers/portal_provider.dart';
+import 'app_form_page.dart';
 import 'server_form_page.dart';
 
 /// Lists the emeserver instances associated with the emeaiprofessional
@@ -51,13 +53,13 @@ class ServersPage extends ConsumerWidget {
   }
 }
 
-class _ServerCard extends StatelessWidget {
+class _ServerCard extends ConsumerWidget {
   const _ServerCard({required this.server});
 
   final EmeserverRecord server;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final subtitles = <String>[
       if (server.serverDescription.isNotEmpty) server.serverDescription,
@@ -68,59 +70,147 @@ class _ServerCard extends StatelessWidget {
       if (server.serverMediaDbUrl.isNotEmpty) server.serverMediaDbUrl,
     ];
 
+    final portal = ref.watch(portalDataProvider).value;
+    final apps = portal?.appsForServer(server) ?? const <EmeappRecord>[];
+
     return Card(
-      child: ListTile(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => ServerFormPage(server: server)),
-        ),
-        leading: CircleAvatar(
-          backgroundColor: theme.colorScheme.secondaryContainer,
-          child: Text(
-            server.name.isEmpty ? '?' : server.name.substring(0, 1).toUpperCase(),
-          ),
-        ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(server.name,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600)),
+      child: Column(
+        children: [
+          ListTile(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => ServerFormPage(server: server)),
             ),
-            if (server.serverStatus != null) ...[
-              const SizedBox(width: 8),
-              _StatusBadge(status: server.serverStatus!),
-            ],
-          ],
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final s in subtitles)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(s, style: theme.textTheme.bodySmall),
+            leading: CircleAvatar(
+              backgroundColor: theme.colorScheme.secondaryContainer,
+              child: Text(
+                server.name.isEmpty
+                    ? '?'
+                    : server.name.substring(0, 1).toUpperCase(),
               ),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+            ),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(server.name,
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600)),
+                ),
+                if (server.serverStatus != null) ...[
+                  const SizedBox(width: 8),
+                  _StatusBadge(status: server.serverStatus!),
+                ],
+              ],
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final s in subtitles)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(s, style: theme.textTheme.bodySmall),
+                  ),
+              ],
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: server.chatUrl.isEmpty
+                      ? 'No base URL set'
+                      : 'Open chat',
+                  onPressed: server.chatUrl.isEmpty
+                      ? null
+                      : () => openInNewTab(server.chatUrl),
+                  icon: const Icon(Ph.chatDots, size: 20),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Icon(Ph.pencilSimple, size: 20),
+                ),
+              ],
+            ),
+            isThreeLine: subtitles.length > 2,
+          ),
+          for (final app in apps) _AppRow(app: app, server: server),
+          _AddAppRow(server: server),
+        ],
+      ),
+    );
+  }
+}
+
+/// One connected emeapp: a link to the app on this server (base URL plus
+/// `/site/<slug>`, opened in a new tab) with a pencil to edit the record.
+class _AppRow extends StatelessWidget {
+  const _AppRow({required this.app, required this.server});
+
+  final EmeappRecord app;
+  final EmeserverRecord server;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final url = app.urlFor(server.baseUrl);
+
+    return InkWell(
+      onTap: url.isEmpty ? null : () => openInNewTab(url),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16, right: 4),
+        child: Row(
           children: [
-            IconButton(
-              tooltip: server.chatUrl.isEmpty
-                  ? 'No base URL set'
-                  : 'Open chat',
-              onPressed: server.chatUrl.isEmpty
-                  ? null
-                  : () => openInNewTab(server.chatUrl),
-              icon: const Icon(Ph.chatDots, size: 20),
+            Icon(Ph.appWindow,
+                size: 18, color: theme.colorScheme.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '${app.name}  ${app.path}',
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: url.isEmpty ? null : theme.colorScheme.primary,
+                  decoration: url.isEmpty ? null : TextDecoration.underline,
+                ),
+              ),
             ),
-            const Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: Icon(Ph.pencilSimple, size: 20),
+            IconButton(
+              tooltip: 'Edit app',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => AppFormPage(app: app)),
+              ),
+              icon: const Icon(Ph.pencilSimple, size: 18),
             ),
           ],
         ),
-        isThreeLine: subtitles.length > 2,
+      ),
+    );
+  }
+}
+
+/// Plus button that opens the app form with this server pre-selected.
+class _AddAppRow extends StatelessWidget {
+  const _AddAppRow({required this.server});
+
+  final EmeserverRecord server;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AppFormPage(initialServer: server),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16, right: 4, top: 4, bottom: 8),
+        child: Row(
+          children: [
+            Icon(Ph.plus, size: 18, color: Theme.of(context).disabledColor),
+            const SizedBox(width: 12),
+            Text('Add app',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).disabledColor,
+                    )),
+          ],
+        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/emeapp_record.dart';
 import '../models/emeserver_record.dart';
 import '../services/mediadb_service.dart';
 
@@ -21,12 +22,16 @@ class PortalData {
   /// The serverstatus list (Requested, Created, Paying, Expired, Deleted).
   final List<RecordRef> serverStatuses;
 
+  /// All emeapp rows, shown on the servers page per connected server.
+  final List<EmeappRecord> apps;
+
   const PortalData({
     required this.servers,
     required this.professionals,
     required this.professionalHostIds,
     required this.deploymentHosts,
     required this.serverStatuses,
+    required this.apps,
   });
 
   /// Servers associated with the emeaiprofessional table: those that
@@ -34,6 +39,11 @@ class PortalData {
   /// AiProfessional record points at.
   List<EmeserverRecord> get associatedServers => servers
       .where((s) => s.associatedWith(hostIdsOfProfessionals: professionalHostIds))
+      .toList();
+
+  /// Apps connected to [server] through their emeserver field.
+  List<EmeappRecord> appsForServer(EmeserverRecord server) => apps
+      .where((a) => a.servers.any((s) => s.id == server.id))
       .toList();
 }
 
@@ -45,6 +55,7 @@ class PortalDataNotifier extends AsyncNotifier<PortalData> {
     final professionalJson = await service.search('emeaiprofessional');
     final hostsJson = await service.search('deploymenthost');
     final statusJson = await service.search('serverstatus');
+    final appsJson = await service.search('emeapp');
 
     final hostIds = <String>{};
     for (final row in professionalJson) {
@@ -60,6 +71,7 @@ class PortalDataNotifier extends AsyncNotifier<PortalData> {
       professionalHostIds: hostIds,
       deploymentHosts: hostsJson.map(RecordRef.fromJson).toList(),
       serverStatuses: statusJson.map(RecordRef.fromJson).toList(),
+      apps: appsJson.map(EmeappRecord.fromJson).toList(),
     );
   }
 
@@ -68,6 +80,14 @@ class PortalDataNotifier extends AsyncNotifier<PortalData> {
   Future<void> saveServer({String? id, required Map<String, dynamic> data}) async {
     final service = ref.read(mediadbServiceProvider);
     await service.put('emeserver', id ?? 'new', data);
+    ref.invalidateSelf();
+  }
+
+  /// Create a new emeapp record ([id] null) or update the existing record
+  /// [id], then refresh the list.
+  Future<void> saveApp({String? id, required Map<String, dynamic> data}) async {
+    final service = ref.read(mediadbServiceProvider);
+    await service.put('emeapp', id ?? 'new', data);
     ref.invalidateSelf();
   }
 }
