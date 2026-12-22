@@ -29,6 +29,8 @@ class _AppFormPageState extends ConsumerState<AppFormPage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name =
       TextEditingController(text: widget.app?.name ?? '');
+  late final TextEditingController _path =
+      TextEditingController(text: widget.app?.appPath ?? '');
   late final TextEditingController _description =
       TextEditingController(text: widget.app?.description ?? '');
 
@@ -39,6 +41,7 @@ class _AppFormPageState extends ConsumerState<AppFormPage> {
   @override
   void dispose() {
     _name.dispose();
+    _path.dispose();
     _description.dispose();
     super.dispose();
   }
@@ -92,6 +95,16 @@ class _AppFormPageState extends ConsumerState<AppFormPage> {
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
+                    controller: _path,
+                    decoration: const InputDecoration(
+                      labelText: 'App path',
+                      helperText: 'Optional. Where the app is published on '
+                          'the server, e.g. /site/portal. Defaults to '
+                          '/site/<lowercased name>',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
                     controller: _description,
                     decoration: const InputDecoration(labelText: 'Description'),
                     maxLines: 3,
@@ -135,10 +148,12 @@ class _AppFormPageState extends ConsumerState<AppFormPage> {
   Map<String, dynamic> _formData() {
     final servers = _servers.map((s) => {'id': s.id}).toList();
     final description = _description.text.trim();
+    final path = _path.text.trim();
 
     if (!widget.isEdit) {
       return {
         'name': _name.text.trim(),
+        if (path.isNotEmpty) 'apppath': path,
         if (description.isNotEmpty) 'longcaption': description,
         if (servers.isNotEmpty) 'emeserver': servers,
       };
@@ -146,6 +161,7 @@ class _AppFormPageState extends ConsumerState<AppFormPage> {
 
     return {
       'name': _name.text.trim(),
+      'apppath': path,
       'longcaption': description,
       'emeserver': servers,
     };

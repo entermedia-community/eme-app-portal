@@ -8,6 +8,7 @@ void main() {
         'id': 'AaKfvYLNwC_PN3wuaW-I',
         'name': {'en': 'Financial'},
         'longcaption': {'en': 'Track expenses and income'},
+        'apppath': '/site/circles-finance',
         'emeserver': [
           {'id': 'AaKfDs7XwC_PN3wuaW4-', 'name': 'Circles'},
         ],
@@ -16,6 +17,7 @@ void main() {
       expect(record.id, 'AaKfvYLNwC_PN3wuaW-I');
       expect(record.name, 'Financial');
       expect(record.description, 'Track expenses and income');
+      expect(record.appPath, '/site/circles-finance');
       expect(record.servers.single.id, 'AaKfDs7XwC_PN3wuaW4-');
       expect(record.servers.single.name, 'Circles');
     });
@@ -24,6 +26,7 @@ void main() {
       final record = EmeappRecord.fromJson({'id': 'x'});
       expect(record.name, '');
       expect(record.description, '');
+      expect(record.appPath, '');
       expect(record.servers, isEmpty);
     });
   });
@@ -38,9 +41,22 @@ void main() {
   });
 
   group('path and urlFor', () {
-    test('path is /site/<slug>', () {
+    test('path is /site/<slug> when no apppath is set', () {
       final record = EmeappRecord(id: 'a', name: 'Financial');
       expect(record.path, '/site/financial');
+    });
+
+    test('path uses apppath when set', () {
+      final record =
+          EmeappRecord(id: 'a', name: 'Financial', appPath: '/site/finance');
+      expect(record.path, '/site/finance');
+    });
+
+    test('path normalizes a missing leading or extra trailing slash', () {
+      expect(EmeappRecord(id: 'a', name: 'A', appPath: 'site/x').path,
+          '/site/x');
+      expect(EmeappRecord(id: 'a', name: 'A', appPath: '/site/x/').path,
+          '/site/x');
     });
 
     test('urlFor joins the server base URL with the path', () {
