@@ -2,6 +2,7 @@ import 'package:eme_app_sdk/eme_app_sdk.dart';
 import 'package:dio/dio.dart';
 
 import '../config.dart';
+import '../models/deploy_result.dart';
 
 /// Minimal JSON access to the mediadb REST API (`/site/mediadb/services`).
 ///
@@ -114,6 +115,46 @@ class MediadbService {
       );
     }
     return '${response['id'] ?? id}';
+  }
+
+  /// Runs an automationscenario on the deployments server and waits for the
+  /// finished job. The scenario runs synchronously inside the request, so
+  /// this call can take a long time; the timeout is generous (10 minutes).
+  ///
+  /// [params] are passed to the scenario as context values (serverid,
+  /// hostname, baseurl, ...). Throws [MediadbException] when the server
+  /// reports an error status or the network fails.
+  Future<DeployResult> runScenario({
+    required String serverRoot,
+    required String scenarioId,
+    Map<String, String> params = const {},
+  }) async {
+    final data = await _send(() async {
+      final response = await _dio.get(
+        '$serverRoot/site/mediadb/services/automation/runscenario.json',
+        queryParameters: <String, dynamic>{
+          'scenarioid': scenarioId,
+          ...params,
+        },
+        options: Options(
+          headers: await _headers(),
+          receiveTimeout: const Duration(minutes: 10),
+          sendTimeout: const Duration(minutes: 10),
+        ),
+      );
+      return response.data;
+    });
+    final response = data['response'] as Map<String, dynamic>? ?? const {};
+    if (response['status'] != 'ok') {
+      throw MediadbException(
+        'Deploy failed: ${response['message'] ?? response['status'] ?? 'no response'}',
+      );
+    }
+    final job = data['job'];
+    if (job is! Map) {
+      throw MediadbException('Deploy failed: the server sent no job report');
+    }
+    return DeployResult.fromJson(Map<String, dynamic>.from(job));
   }
 
   Future<dynamic> _send(Future<dynamic> Function() request) async {

@@ -8,7 +8,6 @@ import '../models/emeserver_record.dart';
 import '../providers/portal_provider.dart';
 import 'app_form_page.dart';
 import 'server_form_page.dart';
-
 /// Lists the emeserver instances associated with the emeaiprofessional
 /// table: those referencing an AiProfessional directly, or running on a
 /// deployment host an AiProfessional record points at.
@@ -72,6 +71,7 @@ class _ServerCard extends ConsumerWidget {
 
     final portal = ref.watch(portalDataProvider).value;
     final apps = portal?.appsForServer(server) ?? const <EmeappRecord>[];
+    final deploy = ref.watch(deployProvider(server.id));
 
     return Card(
       child: Column(
@@ -115,6 +115,22 @@ class _ServerCard extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
+                  tooltip: deploy.running
+                      ? 'Deploying...'
+                      : 'Deploy this server',
+                  onPressed: deploy.running
+                      ? null
+                      : () =>
+                            ref.read(deployProvider(server.id).notifier).deploy(server),
+                  icon: deploy.running
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Ph.rocketLaunch, size: 20),
+                ),
+                IconButton(
                   tooltip: server.chatUrl.isEmpty
                       ? 'No base URL set'
                       : 'Open chat',
@@ -133,6 +149,70 @@ class _ServerCard extends ConsumerWidget {
           ),
           for (final app in apps) _AppRow(app: app, server: server),
           _AddAppRow(server: server),
+          _DeployStatus(server: server, state: deploy),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows the outcome of the last deploy run for [server]: the in-flight
+/// spinner while the scenario runs, then the scenario's response or the
+/// error, with a button to run it again.
+class _DeployStatus extends ConsumerWidget {
+  const _DeployStatus({required this.server, required this.state});
+
+  final EmeserverRecord server;
+  final DeployState state;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    if (!state.running && state.result == null && state.error == null) {
+      return const SizedBox.shrink();
+    }
+
+    final ok = state.result?.succeeded ?? false;
+    final color = state.error != null
+        ? theme.colorScheme.error
+        : ok
+        ? Colors.green
+        : theme.colorScheme.primary;
+    final icon = state.error != null
+        ? Ph.warningCircle
+        : ok
+        ? Ph.checkCircle
+        : Ph.rocketLaunch;
+    final text = state.error ?? state.result?.message ?? '';
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 8, bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  state.running ? 'Deploying ${server.name}...' : text,
+                  style: theme.textTheme.bodySmall?.copyWith(color: color),
+                ),
+                if (!state.running)
+                  TextButton(
+                    onPressed: () => ref
+                        .read(deployProvider(server.id).notifier)
+                        .deploy(server),
+                    child: const Text('Deploy again'),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );
