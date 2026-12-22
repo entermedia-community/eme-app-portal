@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/ph.dart';
 import '../models/emeserver_record.dart';
 import '../providers/portal_provider.dart';
-import 'new_server_page.dart';
+import 'server_form_page.dart';
 
 /// Lists the emeserver instances associated with the emeaiprofessional
 /// table: those referencing an AiProfessional directly, or running on a
@@ -41,7 +41,7 @@ class ServersPage extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const NewServerPage()),
+          MaterialPageRoute(builder: (_) => const ServerFormPage()),
         ),
         icon: const Icon(Ph.plus),
         label: const Text('New server'),
@@ -69,6 +69,9 @@ class _ServerCard extends StatelessWidget {
 
     return Card(
       child: ListTile(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => ServerFormPage(server: server)),
+        ),
         leading: CircleAvatar(
           backgroundColor: theme.colorScheme.secondaryContainer,
           child: Text(
@@ -88,6 +91,7 @@ class _ServerCard extends StatelessWidget {
               ),
           ],
         ),
+        trailing: const Icon(Ph.pencilSimple, size: 20),
         isThreeLine: subtitles.length > 2,
       ),
     );

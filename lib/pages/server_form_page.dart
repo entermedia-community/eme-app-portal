@@ -5,25 +5,39 @@ import '../core/ph.dart';
 import '../models/emeserver_record.dart';
 import '../providers/portal_provider.dart';
 
-/// Form for creating a new emeserver record.
-class NewServerPage extends ConsumerStatefulWidget {
-  const NewServerPage({super.key});
+/// Form for creating a new emeserver record, or for editing an existing
+/// one when [server] is given. In edit mode every editable field is always
+/// sent on save, so cleared values persist (the PUT service merges: omitted
+/// fields keep their old value, while "" / null / [] clear theirs).
+class ServerFormPage extends ConsumerStatefulWidget {
+  const ServerFormPage({super.key, this.server});
+
+  /// The record to edit; null means "create a new server".
+  final EmeserverRecord? server;
+
+  bool get isEdit => server != null;
 
   @override
-  ConsumerState<NewServerPage> createState() => _NewServerPageState();
+  ConsumerState<ServerFormPage> createState() => _ServerFormPageState();
 }
 
-class _NewServerPageState extends ConsumerState<NewServerPage> {
+class _ServerFormPageState extends ConsumerState<ServerFormPage> {
   final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController();
-  final _subtitle = TextEditingController();
-  final _description = TextEditingController();
-  final _url = TextEditingController();
-  final _memberCount = TextEditingController(text: '0');
+  late final TextEditingController _name =
+      TextEditingController(text: widget.server?.name ?? '');
+  late final TextEditingController _subtitle =
+      TextEditingController(text: widget.server?.subtitle ?? '');
+  late final TextEditingController _description =
+      TextEditingController(text: widget.server?.serverDescription ?? '');
+  late final TextEditingController _url =
+      TextEditingController(text: widget.server?.serverMediaDbUrl ?? '');
+  late final TextEditingController _memberCount =
+      TextEditingController(text: '${widget.server?.memberCount ?? 0}');
 
   RecordRef? _host;
   final Set<RecordRef> _professionals = {};
   bool _saving = false;
+  bool _initialized = false;
 
   @override
   void dispose() {
@@ -35,12 +49,34 @@ class _NewServerPageState extends ConsumerState<NewServerPage> {
     super.dispose();
   }
 
+  /// Pre-fill the host and professional selections once the picklists are
+  /// loaded, matching stored ids against the available options.
+  void _initSelections(PortalData portal) {
+    if (_initialized) return;
+    _initialized = true;
+    final host = widget.server?.hostMachine;
+    if (host != null) {
+      _host = portal.deploymentHosts
+          .where((o) => o.id == host.id)
+          .firstOrNull ??
+          host;
+    }
+    for (final p in widget.server?.aiProfessionals ?? const <RecordRef>[]) {
+      _professionals.add(
+        portal.professionals.where((o) => o.id == p.id).firstOrNull ?? p,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final portal = ref.watch(portalDataProvider).value;
+    if (portal != null) _initSelections(portal);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('New server')),
+      appBar: AppBar(
+        title: Text(widget.isEdit ? 'Edit server' : 'New server'),
+      ),
       body: portal == null
           ? const Center(child: CircularProgressIndicator())
           : Form(
@@ -116,8 +152,12 @@ class _NewServerPageState extends ConsumerState<NewServerPage> {
                             width: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Ph.check),
-                    label: Text(_saving ? 'Saving...' : 'Create server'),
+                        : Icon(widget.isEdit ? Ph.floppyDisk : Ph.plus),
+                    label: Text(_saving
+                        ? 'Saving...'
+                        : widget.isEdit
+                            ? 'Save changes'
+                            : 'Create server'),
                   ),
                 ],
               ),
@@ -125,33 +165,65 @@ class _NewServerPageState extends ConsumerState<NewServerPage> {
     );
   }
 
-  Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _saving = true);
-    try {
-      final data = <String, dynamic>{
+  /// The fields to send on save. In edit mode every editable field is
+  /// included so cleared values overwrite the stored ones; in create mode
+  /// only non-empty values are sent.
+  Map<String, dynamic> _formData() {
+    final host = _host;
+    final hostRef = host == null ? null : {'id': host.id};
+    final professionals =
+        _professionals.map((p) => {'id': p.id}).toList();
+    final memberCount = _memberCount.text.trim();
+
+    if (!widget.isEdit) {
+      return {
         'name': _name.text.trim(),
         if (_subtitle.text.trim().isNotEmpty) 'subtitle': _subtitle.text.trim(),
         if (_description.text.trim().isNotEmpty)
           'serverdescription': _description.text.trim(),
         if (_url.text.trim().isNotEmpty) 'servermediadburl': _url.text.trim(),
-        if (_host != null) 'hostmachine': {'id': _host!.id},
-        if (_professionals.isNotEmpty)
-          'emeaiprofessional':
-              _professionals.map((p) => {'id': p.id}).toList(),
-        if (_memberCount.text.trim().isNotEmpty)
-          'membercount': _memberCount.text.trim(),
+        'hostmachine': ?hostRef,
+        if (professionals.isNotEmpty) 'emeaiprofessional': professionals,
+        if (memberCount.isNotEmpty) 'membercount': memberCount,
       };
-      await ref.read(portalDataProvider.notifier).createServer(data);
+    }
+
+    return {
+      'name': _name.text.trim(),
+      'subtitle': _subtitle.text.trim(),
+      'serverdescription': _description.text.trim(),
+      'servermediadburl': _url.text.trim(),
+      'hostmachine': hostRef,
+      'emeaiprofessional': professionals,
+      if (memberCount.isNotEmpty) 'membercount': memberCount,
+    };
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    try {
+      final data = _formData();
+      final server = widget.server;
+      await ref.read(portalDataProvider.notifier).saveServer(
+            id: server?.id,
+            data: data,
+          );
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Server created')),
+        SnackBar(
+          content: Text(server == null ? 'Server created' : 'Server saved'),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not create server: $e')),
+        SnackBar(
+          content: Text(
+            widget.isEdit ? 'Could not save server: $e' : 'Could not create server: $e',
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

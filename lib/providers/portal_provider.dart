@@ -57,10 +57,11 @@ class PortalDataNotifier extends AsyncNotifier<PortalData> {
     );
   }
 
-  /// Create a new emeserver record and refresh the list.
-  Future<void> createServer(Map<String, dynamic> data) async {
+  /// Create a new emeserver record ([id] null) or update the existing
+  /// record [id], then refresh the list.
+  Future<void> saveServer({String? id, required Map<String, dynamic> data}) async {
     final service = ref.read(mediadbServiceProvider);
-    await service.put('emeserver', 'new', data);
+    await service.put('emeserver', id ?? 'new', data);
     ref.invalidateSelf();
   }
 }
