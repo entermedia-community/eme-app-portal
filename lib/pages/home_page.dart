@@ -53,12 +53,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   labelType: NavigationRailLabelType.selected,
                   leading: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: CircleAvatar(
-                      child: Icon(
-                        Theme.of(context).colorScheme.brightness == Brightness.dark
-                            ? PhFill.hardDrive
-                            : Ph.hardDrive,
-                        size: 20,
+                    child: Center(
+                      child: Image.asset(
+                        'assets/images/eme-logo.png',
+                        height: 20,
                       ),
                     ),
                   ),
@@ -113,10 +111,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             child: SafeArea(
               child: ListView(
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 24, 16, 8),
-                    child: Text('Portal',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+                    child: Center(
+                      child: Image.asset(
+                        'assets/images/eme-logo.png',
+                        height: 28,
+                      ),
+                    ),
                   ),
                   for (final (entry, label, icon, fill) in _menu)
                     ListTile(

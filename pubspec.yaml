@@ -22,6 +22,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/eme-logo.png
   fonts:
     # Phosphor Icons (MIT), vendored because phosphor_flutter no longer compiles; see lib/core/ph.dart.
     - family: PhosphorRegular
