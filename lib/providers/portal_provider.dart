@@ -1,0 +1,71 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/emeserver_record.dart';
+import '../services/mediadb_service.dart';
+
+final mediadbServiceProvider = Provider<MediadbService>((ref) {
+  return MediadbService();
+});
+
+/// Everything the Servers page needs: the emeserver rows, the AiProfessional
+/// rows they must be associated with, and the picklists for the new-server
+/// form (deployment hosts and AiProfessionals).
+class PortalData {
+  final List<EmeserverRecord> servers;
+  final List<RecordRef> professionals;
+
+  /// Deployment host ids that at least one AiProfessional record points at.
+  final Set<String> professionalHostIds;
+  final List<RecordRef> deploymentHosts;
+
+  const PortalData({
+    required this.servers,
+    required this.professionals,
+    required this.professionalHostIds,
+    required this.deploymentHosts,
+  });
+
+  /// Servers associated with the emeaiprofessional table: those that
+  /// reference an AiProfessional directly, or run on a deployment host an
+  /// AiProfessional record points at.
+  List<EmeserverRecord> get associatedServers => servers
+      .where((s) => s.associatedWith(hostIdsOfProfessionals: professionalHostIds))
+      .toList();
+}
+
+class PortalDataNotifier extends AsyncNotifier<PortalData> {
+  @override
+  Future<PortalData> build() async {
+    final service = ref.read(mediadbServiceProvider);
+    final serversJson = await service.search('emeserver');
+    final professionalJson = await service.search('emeaiprofessional');
+    final hostsJson = await service.search('deploymenthost');
+
+    final hostIds = <String>{};
+    for (final row in professionalJson) {
+      final host = row['deploymenthost'];
+      if (host is Map && '${host['id'] ?? ''}'.isNotEmpty) {
+        hostIds.add('${host['id']}');
+      }
+    }
+
+    return PortalData(
+      servers: serversJson.map(EmeserverRecord.fromJson).toList(),
+      professionals: professionalJson.map(RecordRef.fromJson).toList(),
+      professionalHostIds: hostIds,
+      deploymentHosts: hostsJson.map(RecordRef.fromJson).toList(),
+    );
+  }
+
+  /// Create a new emeserver record and refresh the list.
+  Future<void> createServer(Map<String, dynamic> data) async {
+    final service = ref.read(mediadbServiceProvider);
+    await service.put('emeserver', 'new', data);
+    ref.invalidateSelf();
+  }
+}
+
+final portalDataProvider =
+    AsyncNotifierProvider<PortalDataNotifier, PortalData>(
+      PortalDataNotifier.new,
+    );

@@ -1,0 +1,32 @@
+name: eme_app_portal
+description: "Portal app for AI Professionals: view and create EME server records."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  flutter_riverpod: ^3.5.0
+  dio: ^5.11.0
+  eme_app_sdk:
+    path: ../eme-app-sdk
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    # Phosphor Icons (MIT), vendored because phosphor_flutter no longer compiles; see lib/core/ph.dart.
+    - family: PhosphorRegular
+      fonts:
+        - asset: assets/fonts/phosphor/Phosphor.ttf
+    - family: PhosphorFill
+      fonts:
+        - asset: assets/fonts/phosphor/Phosphor-Fill.ttf

@@ -1,0 +1,140 @@
+import 'package:eme_app_sdk/eme_app_sdk.dart';
+import 'package:dio/dio.dart';
+
+import '../config.dart';
+
+/// Minimal JSON access to the mediadb REST API (`/site/mediadb/services`).
+///
+/// Every request is signed with the SDK's device key via
+/// [SignedTokenProvider]; on a 401 the cached signature is cleared and the
+/// request retried once. Errors are surfaced to the caller, never faked.
+class MediadbService {
+  MediadbService({Dio? dio}) : _dio = dio ?? DioUtil.dio;
+
+  final Dio _dio;
+
+  String get _base => '$emeServer/site/mediadb';
+
+  Future<Map<String, dynamic>> _headers() async {
+    final headers = await SignedTokenProvider.instance.headers();
+    if (headers.isEmpty) {
+      throw StateError('Not signed in: no device key available.');
+    }
+    return headers;
+  }
+
+  /// Search a table. `terms` are the query term maps understood by the
+  /// server (field / operation / value). Returns all rows, paging through.
+  Future<List<Map<String, dynamic>>> search(
+    String searchtype, {
+    List<Map<String, dynamic>> terms = const [],
+    int hitsPerPage = 100,
+  }) async {
+    final results = <Map<String, dynamic>>[];
+    var page = 1;
+    var pages = 1;
+    while (page <= pages) {
+      final body = {
+        'page': '$page',
+        'hitsperpage': '$hitsPerPage',
+        'query': {
+          'terms': terms.isEmpty
+              ? [
+                  {'field': 'id', 'operation': 'matches', 'value': '*'},
+                ]
+              : terms,
+        },
+      };
+      final data = await _send(() async {
+        final response = await _dio.post(
+          '$_base/services/lists/search/$searchtype',
+          data: body,
+          options: Options(
+            headers: await _headers(),
+            contentType: Headers.jsonContentType,
+          ),
+        );
+        return response.data;
+      });
+      final response = data['response'] as Map<String, dynamic>? ?? const {};
+      if (response['status'] != 'ok') {
+        throw MediadbException(
+          'Search $searchtype failed: ${response['status']} ${response['message'] ?? ''}'.trim(),
+        );
+      }
+      final hits = data['results'] as List<dynamic>? ?? const [];
+      results.addAll(hits.map((e) => Map<String, dynamic>.from(e as Map)));
+      pages = int.tryParse('${response['pages'] ?? 1}') ?? 1;
+      page++;
+    }
+    return results;
+  }
+
+  /// Load one row by id. Returns null when the row does not exist.
+  Future<Map<String, dynamic>?> get(String searchtype, String id) async {
+    final data = await _send(() async {
+      final response = await _dio.get(
+        '$_base/services/lists/data/$searchtype/$id',
+        options: Options(headers: await _headers()),
+      );
+      return response.data;
+    });
+    final response = data['response'] as Map<String, dynamic>? ?? const {};
+    if (response['status'] == 'not found') return null;
+    if (response['status'] != 'ok') {
+      throw MediadbException(
+        'Load $searchtype/$id failed: ${response['status']}',
+      );
+    }
+    return Map<String, dynamic>.from(data['data'] as Map? ?? const {});
+  }
+
+  /// Save a row. When [id] does not exist the server creates a new record
+  /// and answers with the real id in `response.id`.
+  Future<String> put(
+    String searchtype,
+    String id,
+    Map<String, dynamic> data,
+  ) async {
+    final result = await _send(() async {
+      final response = await _dio.put(
+        '$_base/services/lists/data/$searchtype/$id',
+        data: data,
+        options: Options(
+          headers: await _headers(),
+          contentType: Headers.jsonContentType,
+        ),
+      );
+      return response.data;
+    });
+    final response = result['response'] as Map<String, dynamic>? ?? const {};
+    if (response['status'] != 'ok') {
+      throw MediadbException(
+        'Save $searchtype/$id failed: ${response['status']} ${response['message'] ?? ''}'.trim(),
+      );
+    }
+    return '${response['id'] ?? id}';
+  }
+
+  Future<dynamic> _send(Future<dynamic> Function() request) async {
+    try {
+      return await request();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        // Stale signature: forget it once and retry so the server sees a
+        // fresh login before we give up.
+        await SignedTokenProvider.instance.clear();
+        return await request();
+      }
+      throw MediadbException('Network error: ${e.message ?? e}');
+    }
+  }
+}
+
+class MediadbException implements Exception {
+  final String message;
+  const MediadbException(this.message);
+
+  @override
+  String toString() => message;
+}

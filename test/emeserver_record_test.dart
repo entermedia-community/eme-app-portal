@@ -1,0 +1,77 @@
+import 'package:eme_app_portal/models/emeserver_record.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('EmeserverRecord.fromJson', () {
+    test('parses a full row', () {
+      final record = EmeserverRecord.fromJson({
+        'id': 'AaKfDs7XwC_PN3wuaW4-',
+        'name': {'en': 'Circles'},
+        'subtitle': {'en': 'A server'},
+        'serverdescription': {'en': 'Desc'},
+        'servermediadburl': 'https://circles.eme.world/site/mediadb',
+        'hostmachine': {'id': 'm51', 'name': {'en': 'm51'}},
+        'emeaiprofessional': [
+          {'id': 'AaKfDnCIwC_PN3wuaW48', 'name': {'en': 'Level Up'}},
+        ],
+        'membercount': '3',
+        'serverfunction': 'community',
+      });
+
+      expect(record.id, 'AaKfDs7XwC_PN3wuaW4-');
+      expect(record.name, 'Circles');
+      expect(record.hostMachine?.id, 'm51');
+      expect(record.aiProfessionals.single.name, 'Level Up');
+      expect(record.memberCount, 3);
+    });
+
+    test('handles missing and plain-string fields', () {
+      final record = EmeserverRecord.fromJson({'id': 'x', 'name': 'Plain'});
+      expect(record.name, 'Plain');
+      expect(record.hostMachine, isNull);
+      expect(record.aiProfessionals, isEmpty);
+      expect(record.memberCount, 0);
+    });
+  });
+
+  group('association rule', () {
+    test('server referencing an AiProfessional is associated', () {
+      final record = EmeserverRecord.fromJson({
+        'id': 'a',
+        'name': 'A',
+        'emeaiprofessional': [
+          {'id': 'p1', 'name': 'Pro'},
+        ],
+      });
+      expect(
+        record.associatedWith(hostIdsOfProfessionals: const {}),
+        isTrue,
+      );
+    });
+
+    test('server on a professional deployment host is associated', () {
+      final record = EmeserverRecord.fromJson({
+        'id': 'b',
+        'name': 'B',
+        'hostmachine': {'id': 'm51', 'name': 'm51'},
+      });
+      expect(
+        record.associatedWith(hostIdsOfProfessionals: const {'m51'}),
+        isTrue,
+      );
+      expect(
+        record.associatedWith(hostIdsOfProfessionals: const {'m12'}),
+        isFalse,
+      );
+    });
+
+    test('legacy server without both is not associated', () {
+      final record =
+          EmeserverRecord.fromJson({'id': 'c', 'name': 'C'});
+      expect(
+        record.associatedWith(hostIdsOfProfessionals: const {'m51'}),
+        isFalse,
+      );
+    });
+  });
+}

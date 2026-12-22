@@ -1,0 +1,107 @@
+/// Unwraps a value the server stores as `{"en": "..."}` or as a plain
+/// string, into a plain string.
+String localizedText(dynamic value) {
+  if (value is Map) return '${value['en'] ?? value.values.first ?? ''}';
+  return '${value ?? ''}';
+}
+
+/// A `{id, name}` reference stored on a record (deploymenthost, category,
+/// emeaiprofessional, owner, ...).
+class RecordRef {
+  final String id;
+  final String name;
+
+  const RecordRef({required this.id, required this.name});
+
+  factory RecordRef.fromJson(dynamic json) {
+    if (json is Map) {
+      return RecordRef(
+        id: '${json['id'] ?? ''}',
+        name: _localizedName(json['name']),
+      );
+    }
+    return RecordRef(id: '', name: '');
+  }
+
+  static String _localizedName(dynamic name) => localizedText(name);
+
+  @override
+  String toString() => name;
+}
+
+List<RecordRef> refList(dynamic json) {
+  if (json is List) {
+    return json
+        .map(RecordRef.fromJson)
+        .where((r) => r.id.isNotEmpty)
+        .toList();
+  }
+  if (json is Map && json['id'] != null) return [RecordRef.fromJson(json)];
+  return const [];
+}
+
+/// One row of the `emeserver` table.
+class EmeserverRecord {
+  final String id;
+  final String name;
+  final String subtitle;
+  final String serverDescription;
+  final String serverMediaDbUrl;
+  final RecordRef? hostMachine;
+  final List<RecordRef> aiProfessionals;
+  final RecordRef? category;
+  final int memberCount;
+  final String statusColor;
+  final String serverFunction;
+  final List<String> servicesOffered;
+
+  const EmeserverRecord({
+    required this.id,
+    required this.name,
+    this.subtitle = '',
+    this.serverDescription = '',
+    this.serverMediaDbUrl = '',
+    this.hostMachine,
+    this.aiProfessionals = const [],
+    this.category,
+    this.memberCount = 0,
+    this.statusColor = '',
+    this.serverFunction = '',
+    this.servicesOffered = const [],
+  });
+
+  factory EmeserverRecord.fromJson(Map<String, dynamic> json) {
+    return EmeserverRecord(
+      id: '${json['id'] ?? ''}',
+      name: localizedText(json['name']),
+      subtitle: localizedText(json['subtitle']),
+      serverDescription: localizedText(json['serverdescription']),
+      serverMediaDbUrl: localizedText(json['servermediadburl']),
+      hostMachine: json['hostmachine'] == null
+          ? null
+          : RecordRef.fromJson(json['hostmachine']),
+      aiProfessionals: refList(json['emeaiprofessional']),
+      category: json['servercategory'] == null
+          ? null
+          : RecordRef.fromJson(json['servercategory']),
+      memberCount: int.tryParse('${json['membercount'] ?? 0}') ?? 0,
+      statusColor: localizedText(json['statuscolor']),
+      serverFunction: localizedText(json['serverfunction']),
+      servicesOffered: json['servicesoffered'] is List
+          ? (json['servicesoffered'] as List)
+                .map(localizedText)
+                .where((e) => e.isNotEmpty)
+                .toList()
+          : const [],
+    );
+  }
+
+  /// A server counts as associated with the emeaiprofessional table when it
+  /// references an AiProfessional directly, or when it runs on a deployment
+  /// host that an AiProfessional record points at.
+  bool associatedWith({required Set<String> hostIdsOfProfessionals}) {
+    if (aiProfessionals.isNotEmpty) return true;
+    final host = hostMachine?.id;
+    return host != null && hostIdsOfProfessionals.contains(host);
+  }
+}
