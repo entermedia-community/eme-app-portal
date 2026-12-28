@@ -3,13 +3,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/ph.dart';
+import 'customers_page.dart';
+import 'dashboard_page.dart';
 import 'servers_page.dart';
 
-/// The menu entries of the left navigation.
-enum PortalMenu { servers }
+/// The menu entries of the left navigation. Order matches `_menu`.
+enum PortalMenu { dashboard, servers, customers }
 
 const _menu = <(PortalMenu, String, IconData, IconData)>[
+  (PortalMenu.dashboard, 'Dashboard', Ph.gauge, PhFill.gauge),
   (PortalMenu.servers, 'Servers', Ph.database, PhFill.database),
+  (PortalMenu.customers, 'Customers', Ph.users, PhFill.users),
 ];
 
 class HomeShell extends ConsumerStatefulWidget {
@@ -21,7 +25,7 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  PortalMenu _selected = PortalMenu.servers;
+  PortalMenu _selected = PortalMenu.dashboard;
 
   void _select(PortalMenu entry) {
     setState(() => _selected = entry);
@@ -37,10 +41,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         final wide = constraints.maxWidth >= 720;
         final title = switch (_selected) {
           PortalMenu.servers => 'Servers',
+          PortalMenu.customers => 'Customers',
+          PortalMenu.dashboard => 'Dashboard',
         };
 
         Widget body = switch (_selected) {
           PortalMenu.servers => const ServersPage(),
+          PortalMenu.customers => const CustomersPage(),
+          PortalMenu.dashboard => const DashboardPage(),
         };
 
         if (wide) {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:eme_app_sdk/eme_app_sdk.dart';
 import 'package:dio/dio.dart';
 
@@ -31,20 +33,43 @@ class MediadbService {
     List<Map<String, dynamic>> terms = const [],
     int hitsPerPage = 100,
   }) async {
+    return searchQuery(
+      searchtype,
+      query: {
+        'terms': terms.isEmpty
+            ? [
+                {'field': 'id', 'operation': 'matches', 'value': '*'},
+              ]
+            : terms,
+      },
+      hitsPerPage: hitsPerPage,
+    );
+  }
+
+  /// Runs one raw server-side search query and pages through all results.
+  ///
+  /// [query] is the `query` part of the search body: either
+  /// `{'terms': [...]}` (terms are ANDed) or `{'orqueries': [{'terms': ...},
+  /// ...]}` (each child query is ORed). [sortBy] is sent as the standard
+  /// `<searchtype>sortby` parameter, e.g. `nameUp` or `clientstatusDown`.
+  /// [maxHits] stops paging and truncates once that many rows are back
+  /// (useful for "most recent N" feeds, which only need the first page).
+  Future<List<Map<String, dynamic>>> searchQuery(
+    String searchtype, {
+    required Map<String, dynamic> query,
+    String? sortBy,
+    int hitsPerPage = 100,
+    int? maxHits,
+  }) async {
     final results = <Map<String, dynamic>>[];
     var page = 1;
     var pages = 1;
     while (page <= pages) {
-      final body = {
+      final body = <String, dynamic>{
         'page': '$page',
         'hitsperpage': '$hitsPerPage',
-        'query': {
-          'terms': terms.isEmpty
-              ? [
-                  {'field': 'id', 'operation': 'matches', 'value': '*'},
-                ]
-              : terms,
-        },
+        'query': query,
+        '$searchtype''sortby': ?sortBy,
       };
       final data = await _send(() async {
         final response = await _dio.post(
@@ -65,10 +90,28 @@ class MediadbService {
       }
       final hits = data['results'] as List<dynamic>? ?? const [];
       results.addAll(hits.map((e) => Map<String, dynamic>.from(e as Map)));
+      if (maxHits != null && results.length >= maxHits) break;
       pages = int.tryParse('${response['pages'] ?? 1}') ?? 1;
       page++;
     }
+    if (maxHits != null && results.length > maxHits) {
+      return results.sublist(0, maxHits);
+    }
     return results;
+  }
+
+  /// The username signed in on this device, read from the signature token
+  /// (`{"username", ...}`). Empty when signed out.
+  Future<String> currentUsername() async {
+    final token = await SignedTokenProvider.instance.tokenJson();
+    if (token == null) return '';
+    try {
+      final map = jsonDecode(token);
+      if (map is Map) return '${map['username'] ?? ''}';
+    } catch (_) {
+      // Malformed token: treat as signed out.
+    }
+    return '';
   }
 
   /// Load one row by id. Returns null when the row does not exist.
