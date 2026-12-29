@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'features/auth/login_page.dart';
+import 'features/customers/contact_form_page.dart';
 import 'features/customers/customers_page.dart';
 import 'features/dashboard/dashboard_page.dart';
+import 'features/mailbox/mailbox_page.dart';
 import 'features/servers/app_form_page.dart';
 import 'features/servers/server_form_page.dart';
 import 'features/servers/servers_page.dart';
@@ -129,6 +131,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               key: ValueKey('customers'),
               child: CustomersPage(),
             ),
+            routes: [form('new', (_) => const ContactFormPage())],
           ),
           GoRoute(
             path: '/customers/:id',
@@ -137,6 +140,31 @@ final routerProvider = Provider<GoRouter>((ref) {
               child: CustomersPage(
                 selectedId: state.pathParameters['id'],
                 showActivity: state.uri.queryParameters['tab'] == 'activity',
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/mailbox',
+            pageBuilder: (_, _) =>
+                const NoTransitionPage(child: MailboxPage()),
+          ),
+          GoRoute(
+            path: '/mailbox/:contactId',
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: const ValueKey('conversation'),
+              child: ConversationPage(
+                contactId: state.pathParameters['contactId']!,
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/mailbox/:contactId/:messageId',
+            onExit: confirmLeave, // a reply that is not sent
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: const ValueKey('conversation'),
+              child: ConversationPage(
+                contactId: state.pathParameters['contactId']!,
+                messageId: state.pathParameters['messageId'],
               ),
             ),
           ),

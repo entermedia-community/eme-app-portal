@@ -77,6 +77,18 @@ class _ClientList extends ConsumerWidget {
                     PopupMenuItem(value: sort, child: Text(sort.label)),
                 ],
               ),
+            if (MediaQuery.sizeOf(context).width < 480)
+              IconButton.filled(
+                onPressed: () => context.go('/customers/new'),
+                icon: const Icon(Ph.plus, size: 20),
+                tooltip: 'New contact',
+              )
+            else
+              FilledButton.icon(
+                onPressed: () => context.go('/customers/new'),
+                icon: const Icon(Ph.plus, size: 18),
+                label: const Text('New contact'),
+              ),
           ],
         ),
         ListToolbar(

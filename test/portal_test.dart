@@ -146,6 +146,56 @@ void main() {
       });
     });
 
+    testWidgets('a new contact is checked, saved and opened', (tester) async {
+      final mediadb = FakeMediadb();
+      final container = await pumpApp(
+        tester,
+        user: ada,
+        size: desktop,
+        mediadb: mediadb,
+        path: '/customers',
+      );
+      await tester.tap(find.text('New contact'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        'elm',
+      );
+      await tester.tap(find.text('Create contact'));
+      await tester.pumpAndSettle();
+      expect(find.text('Name is required'), findsOneWidget);
+      expect(find.text('Enter a valid email address'), findsOneWidget);
+      expect(mediadb.puts, isEmpty);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Name'),
+        'Elm House',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        ' hello@elm.example.com ',
+      );
+      await tester.tap(find.text('None'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lee Park').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create contact'));
+      await tester.pumpAndSettle();
+      expect(mediadb.puts.single.$1, 'emecontact');
+      expect(mediadb.puts.single.$3, {
+        'name': 'Elm House',
+        'email': 'hello@elm.example.com',
+        'clientstatus': 'No activity',
+        'emeaiprofessional': {'id': 'lee'},
+      });
+      expect(
+        container.read(routerProvider).state.uri.toString(),
+        '/customers/new4',
+      );
+      expect(find.byType(ClientPanel), findsOneWidget);
+      expect(find.text('5 clients'), findsOneWidget);
+    });
+
     testWidgets('logging an activity adds it to the list', (tester) async {
       final mediadb = FakeMediadb();
       await pumpApp(
@@ -312,15 +362,19 @@ void main() {
       '/servers/s1/edit',
       '/servers/s1/apps/new',
       '/customers',
+      '/customers/new',
       '/customers/c1',
       '/customers/c1?tab=activity',
+      '/mailbox',
+      '/mailbox/c1',
+      '/mailbox/c1/in.1.3',
     ]) {
       testWidgets('$path fits ${size.width.toInt()}px', (tester) async {
         await pumpApp(
           tester,
           user: ada,
           size: size,
-          mediadb: FakeMediadb(),
+          mediadb: FakeMediadb()..mailConnected = true,
           path: path,
         );
         expect(tester.takeException(), isNull);

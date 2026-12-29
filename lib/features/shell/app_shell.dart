@@ -8,6 +8,7 @@ import '../../core/ph.dart';
 import '../../theme/theme_mode.dart';
 import '../../widgets/brand_logo.dart';
 import '../../widgets/list_detail_layout.dart' show isWideLayout;
+import '../mailbox/mailbox_nav.dart';
 
 /// The main sections: route (see router.dart), label, icon and selected icon.
 const _sections = [
@@ -15,6 +16,10 @@ const _sections = [
   ('/servers', 'Servers', Ph.database, PhFill.database),
   ('/customers', 'Contacts', Ph.users, PhFill.users),
 ];
+
+/// A section of its own in the wide sidebar ([MailboxNav]), and one more
+/// destination where there is only room for icons.
+const _mailbox = ('/mailbox', 'Mailbox', Ph.envelope, PhFill.envelope);
 
 /// Frame around every signed-in page: navigation and account menu.
 class AppShell extends StatelessWidget {
@@ -25,9 +30,12 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final index = _sections.indexWhere((s) => location.startsWith(s.$1));
-    final selected = index < 0 ? 0 : index;
-    void open(int i) => context.go(_sections[i].$1);
+    final extended = isWideLayout(context);
+    final sections = [..._sections, if (!extended) _mailbox];
+    final index = sections.indexWhere((s) => location.startsWith(s.$1));
+    void open(int i) => context.go(sections[i].$1);
+    Widget iconOf(String path, IconData icon) =>
+        path == _mailbox.$1 ? UnreadMailBadge(child: Icon(icon)) : Icon(icon);
 
     if (MediaQuery.sizeOf(context).width < 720) {
       return Scaffold(
@@ -37,13 +45,13 @@ class AppShell extends StatelessWidget {
         ),
         body: child,
         bottomNavigationBar: NavigationBar(
-          selectedIndex: selected,
+          selectedIndex: index < 0 ? 0 : index,
           onDestinationSelected: open,
           destinations: [
-            for (final (_, label, icon, fill) in _sections)
+            for (final (path, label, icon, fill) in sections)
               NavigationDestination(
-                icon: Icon(icon),
-                selectedIcon: Icon(fill),
+                icon: iconOf(path, icon),
+                selectedIcon: iconOf(path, fill),
                 label: label,
               ),
           ],
@@ -51,38 +59,46 @@ class AppShell extends StatelessWidget {
       );
     }
 
-    final extended = isWideLayout(context);
     return Scaffold(
       body: SafeArea(
         child: Row(
           children: [
             NavigationRail(
               extended: extended,
-              minExtendedWidth: 208,
-              backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+              minExtendedWidth: _sidebarWidth,
+              backgroundColor: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerLow,
               labelType: extended
                   ? NavigationRailLabelType.none
                   : NavigationRailLabelType.all,
-              selectedIndex: selected,
+              selectedIndex: index < 0 ? null : index,
               onDestinationSelected: open,
               leading: const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: BrandLogo(height: 20),
               ),
               trailing: Expanded(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _AccountMenu(showName: extended),
-                  ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: extended
+                          ? SizedBox(
+                              width: _sidebarWidth,
+                              child: MailboxNav(location: location),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    _AccountMenu(showName: extended),
+                    const SizedBox(height: 12),
+                  ],
                 ),
               ),
               destinations: [
-                for (final (_, label, icon, fill) in _sections)
+                for (final (path, label, icon, fill) in sections)
                   NavigationRailDestination(
-                    icon: Icon(icon),
-                    selectedIcon: Icon(fill),
+                    icon: iconOf(path, icon),
+                    selectedIcon: iconOf(path, fill),
                     label: Text(label),
                   ),
               ],
@@ -95,6 +111,8 @@ class AppShell extends StatelessWidget {
     );
   }
 }
+
+const _sidebarWidth = 208.0;
 
 const _themes = [
   (ThemeMode.system, 'System theme', Ph.monitor),
@@ -167,11 +185,7 @@ class _AccountMenu extends ConsumerWidget {
               const SizedBox(width: 8),
               SizedBox(
                 width: 140,
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
           ],

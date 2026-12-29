@@ -1,0 +1,210 @@
+import 'package:eme_app_portal/features/mailbox/connect_mail_form.dart';
+import 'package:eme_app_portal/features/mailbox/mailbox_nav.dart';
+import 'package:eme_app_portal/features/mailbox/message_view.dart';
+import 'package:eme_app_portal/router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes.dart';
+
+void main() {
+  Finder inSidebar(String text) =>
+      find.descendant(of: find.byType(MailboxNav), matching: find.text(text));
+  String location(ProviderContainer container) =>
+      container.read(routerProvider).state.uri.toString();
+
+  testWidgets('sidebar contact, its emails, the body', (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+    );
+    expect(inSidebar('Mailbox'), findsOneWidget);
+    expect(inSidebar('Alder Group'), findsOneWidget);
+    expect(inSidebar('2'), findsOneWidget);
+    expect(inSidebar('Cedar Works'), findsNothing); // nothing unread
+
+    await tester.tap(inSidebar('Alder Group'));
+    await tester.pumpAndSettle();
+    expect(location(container), '/mailbox/c1');
+    expect(find.text('Contract'), findsOneWidget);
+    expect(find.text('Thanks'), findsNothing); // another contact's
+
+    await tester.tap(find.text('Question about the quote'));
+    await tester.pumpAndSettle();
+    expect(location(container), '/mailbox/c1/in.1.3');
+    expect(find.textContaining('explain', findRichText: true), findsOneWidget);
+    expect(find.text('Images in this email are not shown.'), findsOneWidget);
+    expect(find.text('quote.pdf'), findsOneWidget);
+    // Opening it marked it as read.
+    expect(inSidebar('1'), findsOneWidget);
+  });
+
+  testWidgets('the sidebar shows where you are', (tester) async {
+    await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: FakeMediadb()..mailConnected = true,
+      path: '/mailbox/c1',
+    );
+    ListTile tile(String text) => tester.widget(
+      find.ancestor(of: inSidebar(text), matching: find.byType(ListTile)),
+    );
+    expect(tile('Alder Group').selected, isTrue);
+    expect(tile('Recent mail').selected, isFalse);
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      isNull,
+    );
+  });
+
+  testWidgets('phone: list, email, reply', (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    await pumpApp(tester, user: ada, mediadb: mediadb);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Mailbox'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Unread'), findsOneWidget);
+    await tester.tap(find.text('Contract'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plain body'), findsOneWidget);
+
+    await tester.tap(find.text('Reply'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reply to office@example.com'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Looks good');
+    await tester.pump();
+    await tester.ensureVisible(find.text('Send'));
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reply sent'), findsOneWidget);
+    expect(mediadb.mailCalls.where((c) => c.$1 == 'reply').single.$2, {
+      'id': 'in.1.2',
+      'text': 'Looks good',
+    });
+
+    await tester.tap(find.byTooltip('Back to the list'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsNothing);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.text('Re: Contract'), findsOneWidget);
+  });
+
+  testWidgets('a failed reply keeps the text, leaving asks', (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+      path: '/mailbox/c1/in.1.2',
+    );
+    await tester.tap(find.text('Reply'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'My draft');
+    await tester.pump();
+    mediadb.mailError = 'Mail server down';
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Could not send the reply: Mail server down'),
+      findsOneWidget,
+    );
+    expect(find.text('My draft'), findsOneWidget);
+    mediadb.mailError = null;
+
+    for (final leave in [
+      () => tester.tap(find.text('Question about the quote')),
+      () => tester.tap(inSidebar('Recent mail')),
+    ]) {
+      await leave();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(location(container), '/mailbox/c1/in.1.2');
+      expect(find.text('My draft'), findsOneWidget);
+    }
+    await tester.tap(inSidebar('Recent mail'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MessageView), findsNothing);
+  });
+
+  testWidgets('connecting reports a refused password, then shows mail', (
+    tester,
+  ) async {
+    final mediadb = FakeMediadb();
+    await pumpApp(tester, user: ada, size: desktop, mediadb: mediadb);
+    await tester.tap(inSidebar('Connect email'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConnectMailForm), findsOneWidget);
+    expect(find.text('ada@example.com'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Mail password'),
+      'secret',
+    );
+    mediadb.mailError = 'Wrong password';
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wrong password'), findsOneWidget);
+
+    mediadb.mailError = null;
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConnectMailForm), findsNothing);
+    expect(inSidebar('Alder Group'), findsOneWidget);
+    expect(mediadb.mailCalls.lastWhere((c) => c.$1 == 'connect').$2, {
+      'email': 'ada@example.com',
+      'password': 'secret',
+    });
+  });
+
+  testWidgets('new mail shows up by itself; a failure stops the logins', (
+    tester,
+  ) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    await pumpApp(tester, user: ada, size: desktop, mediadb: mediadb);
+    mediadb.mails.last['unread'] = true;
+    await tester.pump(const Duration(seconds: 61));
+    await tester.pumpAndSettle();
+    expect(inSidebar('Cedar Works'), findsOneWidget);
+
+    mediadb.mailError = 'Wrong password';
+    await tester.pump(const Duration(seconds: 61));
+    await tester.pumpAndSettle();
+    expect(inSidebar('Mail unavailable'), findsOneWidget);
+    final calls = mediadb.mailCalls.length;
+    await tester.pump(const Duration(minutes: 10));
+    expect(mediadb.mailCalls.length, calls);
+  });
+
+  testWidgets('disconnecting asks first', (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+      path: '/mailbox',
+    );
+    await tester.tap(find.byTooltip('Mail account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disconnect ada@example.com'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disconnect'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConnectMailForm), findsOneWidget);
+    expect(inSidebar('Alder Group'), findsNothing);
+  });
+}

@@ -205,6 +205,108 @@ class FakeMediadb extends MediadbService {
   @override
   Future<String> currentUsername() async => 'ada';
 
+  /// The mail account: signed in to or not, and an error for every call.
+  bool mailConnected = false;
+  String? mailError;
+  final mailCalls = <(String action, Map<String, dynamic> data)>[];
+  late final List<Map<String, dynamic>> mails = [
+    for (final (id, contact, subject, unread) in const [
+      ('in.1.3', 'c1', 'Question about the quote', true),
+      ('in.1.2', 'c1', 'Contract', true),
+      ('in.1.1', 'c3', 'Thanks', false),
+    ])
+      {
+        'id': id,
+        'contactid': contact,
+        'subject': subject,
+        'from': 'office@example.com',
+        'date': '2026-03-04T10:00:00Z',
+        'sent': false,
+        'unread': unread,
+        'answered': false,
+      },
+  ];
+
+  Map<String, dynamic> _mailContact(String id) {
+    final row = tables['emecontact']!.firstWhere((r) => r['id'] == id);
+    return {'id': id, 'name': row['name'], 'email': row['email']};
+  }
+
+  @override
+  Future<Map<String, dynamic>> mailbox(
+    String action, {
+    Map<String, String> query = const {},
+    Map<String, dynamic>? body,
+  }) async {
+    mailCalls.add((action, {...query, ...?body}));
+    if (mailError != null) throw MediadbException(mailError!);
+    switch (action) {
+      case 'connect':
+        mailConnected = true;
+      case 'disconnect':
+        mailConnected = false;
+      case 'inbox':
+        if (!mailConnected || empty) return {'connected': mailConnected};
+        final unread = <String, int>{};
+        for (final mail in mails.where((m) => m['unread'] == true)) {
+          unread.update('${mail['contactid']}', (n) => n + 1, ifAbsent: () => 1);
+        }
+        return {
+          'connected': true,
+          'email': 'ada@example.com',
+          'contacts': [
+            for (final MapEntry(:key, :value) in unread.entries)
+              {..._mailContact(key), 'unread': value},
+          ],
+          'messages': [
+            for (final mail in mails.where((m) => m['sent'] == false))
+              {...mail, 'contact': _mailContact('${mail['contactid']}')},
+          ],
+        };
+      case 'conversation':
+        return {
+          'contact': _mailContact(query['contactid']!),
+          'messages': [
+            for (final mail in mails)
+              if (mail['contactid'] == query['contactid']) {...mail},
+          ],
+        };
+      case 'message':
+        final mail = mails.firstWhere((m) => m['id'] == query['id']);
+        mail['unread'] = false;
+        return {
+          'message': {
+            ...mail,
+            'to': 'ada@example.com',
+            'replyto': 'office@example.com',
+            'text': 'Plain body',
+            'html': mail['id'] == 'in.1.3'
+                ? '<p>Can you <b>explain</b> the total?</p>'
+                : '',
+            'imagesremoved': mail['id'] == 'in.1.3',
+            'attachments': [
+              {'index': 0, 'name': 'quote.pdf'},
+            ],
+          },
+        };
+      case 'reply':
+        final mail = mails.firstWhere((m) => m['id'] == body!['id']);
+        mails.insert(0, {
+          ...mail,
+          'id': 'out.1.${mails.length}',
+          'subject': 'Re: ${mail['subject']}',
+          'sent': true,
+          'unread': false,
+        });
+        return {'savedtosent': true};
+      case 'attachment':
+        return {
+          'attachment': {'name': 'quote.pdf', 'content': 'ZmlsZQ=='},
+        };
+    }
+    return {};
+  }
+
   @override
   Future<DeployResult> runScenario({
     required String serverRoot,

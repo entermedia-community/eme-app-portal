@@ -37,6 +37,17 @@ class CustomersDataNotifier extends AsyncNotifier<CustomersData> {
     );
   }
 
+  /// Creates a contact from its field values and refreshes the lists.
+  /// Returns the new contact's id.
+  Future<String> createContact(Map<String, dynamic> data) async {
+    final id = await ref
+        .read(mediadbServiceProvider)
+        .put('emecontact', 'new', data);
+    ref.invalidate(clientSearchProvider);
+    ref.invalidate(allClientsProvider);
+    return id;
+  }
+
   /// Assigns (or clears, when [professionalId] is null) the
   /// emeaiprofessional field on one client, then refreshes the lists.
   Future<void> assignProfessional(

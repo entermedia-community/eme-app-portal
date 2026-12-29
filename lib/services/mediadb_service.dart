@@ -160,6 +160,35 @@ class MediadbService {
     return '${response['id'] ?? id}';
   }
 
+  /// Calls `services/mailbox/<action>`: a POST when there is a [body], else a
+  /// GET. The server allows for a slow mail server, so this waits longer.
+  Future<Map<String, dynamic>> mailbox(
+    String action, {
+    Map<String, String> query = const {},
+    Map<String, dynamic>? body,
+  }) async {
+    final data = await _send(() async {
+      final response = await _dio.request(
+        '$_base/services/mailbox/$action.json',
+        queryParameters: query,
+        data: body,
+        options: Options(
+          method: body == null ? 'GET' : 'POST',
+          headers: await _headers(),
+          contentType: body == null ? null : Headers.jsonContentType,
+          receiveTimeout: const Duration(seconds: 90),
+        ),
+      );
+      return response.data;
+    });
+    final response = data is Map ? data['response'] : null;
+    if (response is! Map || response['status'] != 'ok') {
+      final message = response is Map ? response['message'] : null;
+      throw MediadbException('${message ?? 'The mailbox is not available'}');
+    }
+    return Map<String, dynamic>.from(data as Map);
+  }
+
   /// Runs an automationscenario on the deployments server and waits for the
   /// finished job. The scenario runs synchronously inside the request, so
   /// this call can take a long time; the timeout is generous (10 minutes).
