@@ -1,6 +1,6 @@
 import 'emeserver_record.dart';
 
-/// A row of the emnewclient table: a new-client lead assigned to an
+/// A row of the emecontact table: a new-client lead assigned to an
 /// AiProfessional record through the emeaiprofessional field.
 class NewClientRecord {
   final String id;

@@ -35,8 +35,7 @@ class FakeAuthService implements IAuthService {
     required String email,
     String? firstName,
     String? lastName,
-  }) async =>
-      SendUserCodeResult(status: SendUserCodeStatus.ok, email: email);
+  }) async => SendUserCodeResult(status: SendUserCodeStatus.ok, email: email);
   @override
   Future<LoginResult> loginWithCode({
     required String email,
@@ -67,7 +66,10 @@ class FakeMediadb extends MediadbService {
   late final Map<String, List<Map<String, dynamic>>> tables = empty
       ? {}
       : {
-          'emeaiprofessional': [_ref('dana', 'Dana Reyes'), _ref('lee', 'Lee Park')],
+          'emeaiprofessional': [
+            _ref('dana', 'Dana Reyes'),
+            _ref('lee', 'Lee Park'),
+          ],
           'deploymenthost': [_ref('h1', 'fsn-01'), _ref('h2', 'nbg-02')],
           'serverstatus': [
             _ref('requested', 'Requested'),
@@ -87,7 +89,9 @@ class FakeMediadb extends MediadbService {
                 'id': id,
                 'name': {'en': name},
                 'serverstatus': {'id': status, 'name': status},
-                'emeaiprofessional': [_ref(pro, pro == 'dana' ? 'Dana Reyes' : 'Lee Park')],
+                'emeaiprofessional': [
+                  _ref(pro, pro == 'dana' ? 'Dana Reyes' : 'Lee Park'),
+                ],
                 'hostmachine': _ref('h1', 'fsn-01'),
                 'baseurl': 'https://$id.example.com',
                 'servermediadburl': 'https://$id.example.com/site/mediadb',
@@ -102,7 +106,7 @@ class FakeMediadb extends MediadbService {
               'emeserver': [_ref('s1', 'Acme Media')],
             },
           ],
-          'emnewclient': [
+          'emecontact': [
             for (final (id, name, status, pro) in const [
               ('c1', 'Alder Group', 'Active', 'dana'),
               ('c2', 'Bright Harbor', 'Old', ''),
@@ -113,22 +117,31 @@ class FakeMediadb extends MediadbService {
                 'id': id,
                 'name': name,
                 'clientstatus': status,
-                'email': 'office@${name.split(' ').first.toLowerCase()}.example.com',
+                'email':
+                    'office@${name.split(' ').first.toLowerCase()}.example.com',
                 'phonenumber': '+1 555 0100',
                 'longcaption': 'Asked about moving their archive.',
                 if (pro.isNotEmpty)
-                  'emeaiprofessional': _ref(pro, pro == 'dana' ? 'Dana Reyes' : 'Lee Park'),
+                  'emeaiprofessional': _ref(
+                    pro,
+                    pro == 'dana' ? 'Dana Reyes' : 'Lee Park',
+                  ),
               },
           ],
           'entityactivityhistory': [
             for (final (id, client, operation, details) in const [
               ('e1', 'c1', 'call', 'Called about the onboarding plan'),
-              ('e2', 'c3', 'note', 'Wants a second workspace for the design team'),
+              (
+                'e2',
+                'c3',
+                'note',
+                'Wants a second workspace for the design team',
+              ),
               ('e3', 'c1', 'email', 'Sent the quote'),
             ])
               {
                 'id': id,
-                'moduleid': 'emnewclient',
+                'moduleid': 'emecontact',
                 'entityid': client,
                 'operation': operation,
                 'historydetails': details,

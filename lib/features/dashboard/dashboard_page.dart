@@ -82,11 +82,11 @@ class _ClientCounts extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => _Block(
-    title: 'Customers',
+    title: 'Contacts',
     value: ref.watch(allClientsProvider),
     onRetry: () => ref.invalidate(allClientsProvider),
     builder: (clients) => _CountTiles(
-      empty: 'No customers yet.',
+      empty: 'No contacts yet.',
       counts: _countBy(clients.values.map((c) => c.clientStatus)),
       label: (status) => status,
       tone: clientStatusTone,

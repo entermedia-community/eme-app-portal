@@ -1,11 +1,11 @@
 import 'emeserver_record.dart';
 
 /// A row of the entityactivityhistory table: one activity on an entity
-/// (for clients, `moduleid` is emnewclient and `entityid` the client id).
+/// (for clients, `moduleid` is emecontact and `entityid` the client id).
 class ActivityRecord {
   final String id;
 
-  /// The entity this activity belongs to (a emnewclient id for clients).
+  /// The entity this activity belongs to (a emecontact id for clients).
   final String entityId;
   final RecordRef? module;
 

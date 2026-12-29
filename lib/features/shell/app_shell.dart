@@ -13,7 +13,7 @@ import '../../widgets/list_detail_layout.dart' show isWideLayout;
 const _sections = [
   ('/dashboard', 'Dashboard', Ph.gauge, PhFill.gauge),
   ('/servers', 'Servers', Ph.database, PhFill.database),
-  ('/customers', 'Customers', Ph.users, PhFill.users),
+  ('/customers', 'Contacts', Ph.users, PhFill.users),
 ];
 
 /// Frame around every signed-in page: navigation and account menu.

@@ -44,9 +44,10 @@ class CustomersDataNotifier extends AsyncNotifier<CustomersData> {
     String? professionalId,
   ) async {
     final service = ref.read(mediadbServiceProvider);
-    await service.put('emnewclient', clientId, {
-      'emeaiprofessional':
-          professionalId == null ? null : {'id': professionalId},
+    await service.put('emecontact', clientId, {
+      'emeaiprofessional': professionalId == null
+          ? null
+          : {'id': professionalId},
     });
     ref.invalidate(clientSearchProvider);
     ref.invalidate(clientProvider(clientId));
@@ -116,7 +117,7 @@ class ClientSearchNotifier extends AsyncNotifier<List<NewClientRecord>> {
     final query = ref.read(clientQueryProvider);
     final service = ref.watch(mediadbServiceProvider);
     final json = await service.searchQuery(
-      'emnewclient',
+      'emecontact',
       query: query.toQuery(),
       sortBy: query.sort.sortBy,
       hitsPerPage: 200,
@@ -125,8 +126,9 @@ class ClientSearchNotifier extends AsyncNotifier<List<NewClientRecord>> {
   }
 }
 
-final clientQueryProvider =
-    NotifierProvider<ClientQueryNotifier, ClientQuery>(ClientQueryNotifier.new);
+final clientQueryProvider = NotifierProvider<ClientQueryNotifier, ClientQuery>(
+  ClientQueryNotifier.new,
+);
 
 class ClientQueryNotifier extends Notifier<ClientQuery> {
   /// Changes when the search text is replaced from outside the search box.
@@ -186,7 +188,7 @@ final clientProvider = FutureProvider.autoDispose
       final rows = await ref
           .watch(mediadbServiceProvider)
           .searchQuery(
-            'emnewclient',
+            'emecontact',
             query: {
               'terms': [
                 {'field': 'id', 'operation': 'exact', 'value': id},
@@ -203,14 +205,14 @@ final allClientsProvider = FutureProvider<Map<String, NewClientRecord>>((
 ) async {
   final rows = await ref
       .watch(mediadbServiceProvider)
-      .search('emnewclient', hitsPerPage: 500);
+      .search('emecontact', hitsPerPage: 500);
   return {
     for (final client in rows.map(NewClientRecord.fromJson)) client.id: client,
   };
 });
 
 /// The activity rows of one client: entityactivityhistory rows with
-/// moduleid emnewclient and entityid the client id, newest first. Keyed by
+/// moduleid emecontact and entityid the client id, newest first. Keyed by
 /// client id, so the detail dialog can watch it per open client.
 class ClientActivityNotifier extends AsyncNotifier<List<ActivityRecord>> {
   ClientActivityNotifier(this.clientId);
@@ -225,7 +227,7 @@ class ClientActivityNotifier extends AsyncNotifier<List<ActivityRecord>> {
       'entityactivityhistory',
       query: {
         'terms': [
-          {'field': 'moduleid', 'operation': 'exact', 'value': 'emnewclient'},
+          {'field': 'moduleid', 'operation': 'exact', 'value': 'emecontact'},
           {'field': 'entityid', 'operation': 'exact', 'value': clientId},
         ],
       },
@@ -249,13 +251,13 @@ class ClientActivityNotifier extends AsyncNotifier<List<ActivityRecord>> {
     final service = ref.read(mediadbServiceProvider);
     final username = await service.currentUsername();
     await service.put('entityactivityhistory', 'new', {
-      'moduleid': {'id': 'emnewclient'},
+      'moduleid': {'id': 'emecontact'},
       'entityid': clientId,
       'operation': operation,
       if (username.isNotEmpty) 'user': {'id': username},
       'historydetails': details,
     });
-    await service.put('emnewclient', clientId, {'clientstatus': 'Active'});
+    await service.put('emecontact', clientId, {'clientstatus': 'Active'});
     ref.invalidateSelf();
     ref.invalidate(clientSearchProvider);
     ref.invalidate(clientProvider(clientId));
@@ -264,10 +266,12 @@ class ClientActivityNotifier extends AsyncNotifier<List<ActivityRecord>> {
   }
 }
 
-final clientActivityProvider = AsyncNotifierProvider.family<
-    ClientActivityNotifier, List<ActivityRecord>, String>(
-  ClientActivityNotifier.new,
-);
+final clientActivityProvider =
+    AsyncNotifierProvider.family<
+      ClientActivityNotifier,
+      List<ActivityRecord>,
+      String
+    >(ClientActivityNotifier.new);
 
 /// The 20 most recent activity rows across all clients, newest first.
 final recentActivityProvider = FutureProvider<List<ActivityRecord>>((
@@ -279,7 +283,7 @@ final recentActivityProvider = FutureProvider<List<ActivityRecord>>((
         'entityactivityhistory',
         query: {
           'terms': [
-            {'field': 'moduleid', 'operation': 'exact', 'value': 'emnewclient'},
+            {'field': 'moduleid', 'operation': 'exact', 'value': 'emecontact'},
           ],
         },
         sortBy: 'dateDown',

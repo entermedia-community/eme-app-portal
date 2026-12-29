@@ -59,7 +59,7 @@ class _ClientList extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Customers',
+          title: 'Contacts',
           onRefresh: () {
             ref.invalidate(customersDataProvider);
             ref.invalidate(clientSearchProvider);

@@ -126,12 +126,7 @@ void main() {
       tester,
     ) async {
       final mediadb = FakeMediadb()..putError = 'Read only';
-      await pumpApp(
-        tester,
-        user: ada,
-        mediadb: mediadb,
-        path: '/customers/c2',
-      );
+      await pumpApp(tester, user: ada, mediadb: mediadb, path: '/customers/c2');
       await tester.tap(find.text('Unassigned'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lee Park').last);
@@ -140,16 +135,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Could not save: Read only'), findsOneWidget);
 
-      ScaffoldMessenger.of(
-        tester.element(find.byType(ClientPanel)),
-      ).clearSnackBars();
+      ScaffoldMessenger.of(tester.element(find.byType(ClientPanel)))
+          .clearSnackBars();
       mediadb.putError = null;
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Bright Harbor assigned to Lee Park'),
-        findsOneWidget,
-      );
+      expect(find.text('Bright Harbor assigned to Lee Park'), findsOneWidget);
       expect(mediadb.puts.single.$3, {
         'emeaiprofessional': {'id': 'lee'},
       });
@@ -175,7 +166,7 @@ void main() {
       expect(find.text('Log activity'), findsOneWidget);
       expect(mediadb.puts.map((p) => p.$1), [
         'entityactivityhistory',
-        'emnewclient',
+        'emecontact',
       ]);
     });
   });
