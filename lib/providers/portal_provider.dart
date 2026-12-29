@@ -1,3 +1,4 @@
+import 'package:eme_app_sdk/eme_app_sdk.dart' show currentUserProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
@@ -7,7 +8,10 @@ import '../models/emeapp_record.dart';
 import '../models/emeserver_record.dart';
 import '../services/mediadb_service.dart';
 
+/// Recreated when another user signs in, so providers that watch it load their
+/// data again instead of showing the previous user's.
 final mediadbServiceProvider = Provider<MediadbService>((ref) {
+  ref.watch(currentUserProvider.select((user) => user?.username));
   return MediadbService();
 });
 
@@ -48,12 +52,17 @@ class PortalData {
   List<EmeappRecord> appsForServer(EmeserverRecord server) => apps
       .where((a) => a.servers.any((s) => s.id == server.id))
       .toList();
+
+  EmeserverRecord? serverById(String id) =>
+      servers.where((s) => s.id == id).firstOrNull;
+
+  EmeappRecord? appById(String id) => apps.where((a) => a.id == id).firstOrNull;
 }
 
 class PortalDataNotifier extends AsyncNotifier<PortalData> {
   @override
   Future<PortalData> build() async {
-    final service = ref.read(mediadbServiceProvider);
+    final service = ref.watch(mediadbServiceProvider);
     final serversJson = await service.search('emeserver');
     final professionalJson = await service.search('emeaiprofessional');
     final hostsJson = await service.search('deploymenthost');
@@ -79,25 +88,78 @@ class PortalDataNotifier extends AsyncNotifier<PortalData> {
   }
 
   /// Create a new emeserver record ([id] null) or update the existing
-  /// record [id], then refresh the list.
-  Future<void> saveServer({String? id, required Map<String, dynamic> data}) async {
+  /// record [id], then refresh the list. Returns the record's id.
+  Future<String> saveServer({String? id, required Map<String, dynamic> data}) async {
     final service = ref.read(mediadbServiceProvider);
-    await service.put('emeserver', id ?? 'new', data);
+    final savedId = await service.put('emeserver', id ?? 'new', data);
     ref.invalidateSelf();
+    return savedId;
   }
 
   /// Create a new emeapp record ([id] null) or update the existing record
-  /// [id], then refresh the list.
-  Future<void> saveApp({String? id, required Map<String, dynamic> data}) async {
+  /// [id], then refresh the list. Returns the record's id.
+  Future<String> saveApp({String? id, required Map<String, dynamic> data}) async {
     final service = ref.read(mediadbServiceProvider);
-    await service.put('emeapp', id ?? 'new', data);
+    final savedId = await service.put('emeapp', id ?? 'new', data);
     ref.invalidateSelf();
+    return savedId;
   }
 }
 
 final portalDataProvider =
     AsyncNotifierProvider<PortalDataNotifier, PortalData>(
       PortalDataNotifier.new,
+    );
+
+/// What the Servers list shows. A null [statusId] means every status, an
+/// empty one means servers without a status.
+class ServerFilter {
+  final String text;
+  final String? statusId;
+
+  const ServerFilter({this.text = '', this.statusId});
+
+  bool matches(EmeserverRecord server) {
+    if (statusId != null && (server.serverStatus?.id ?? '') != statusId) {
+      return false;
+    }
+    final needle = text.trim().toLowerCase();
+    return needle.isEmpty ||
+        [
+          server.name,
+          server.baseUrl,
+          server.hostMachine?.name ?? '',
+          for (final p in server.aiProfessionals) p.name,
+        ].any((s) => s.toLowerCase().contains(needle));
+  }
+}
+
+class ServerFilterNotifier extends Notifier<ServerFilter> {
+  /// Changes when the search text is replaced from outside the search box.
+  int searchGeneration = 0;
+
+  @override
+  ServerFilter build() {
+    ref.watch(mediadbServiceProvider); // starts empty for another user
+    return const ServerFilter();
+  }
+
+  void setText(String text) =>
+      state = ServerFilter(text: text, statusId: state.statusId);
+
+  void setStatus(String? statusId) =>
+      state = ServerFilter(text: state.text, statusId: statusId);
+
+  /// Shows exactly the servers with this status.
+  void showStatus(String statusId) {
+    searchGeneration++;
+    state = ServerFilter(statusId: statusId);
+  }
+}
+
+final serverFilterProvider =
+    NotifierProvider<ServerFilterNotifier, ServerFilter>(
+      ServerFilterNotifier.new,
     );
 
 /// One server's deploy run: in flight, or finished with a result or an

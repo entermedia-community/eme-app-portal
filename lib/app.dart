@@ -1,44 +1,23 @@
-import 'package:eme_app_sdk/eme_app_sdk.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
-import 'pages/home_page.dart';
-import 'pages/login_page.dart';
+import 'config.dart';
+import 'router.dart';
+import 'theme/app_theme.dart';
+import 'theme/theme_mode.dart';
 
 class App extends ConsumerWidget {
   const App({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return MaterialApp(
-      title: 'Portal',
+    return MaterialApp.router(
+      title: appTitle,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo)),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.indigo,
-          brightness: Brightness.dark,
-        ),
-      ),
-      home: const _AuthGate(),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: ref.watch(themeModeProvider),
+      routerConfig: ref.watch(routerProvider),
     );
-  }
-}
-
-class _AuthGate extends ConsumerWidget {
-  const _AuthGate();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authProvider);
-
-    // The session check runs at startup (status initial -> authenticating).
-    if (auth.status == AuthStatus.initial || auth.isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (auth.isAuthenticated) {
-      return const HomeShell();
-    }
-    return const LoginPage();
   }
 }

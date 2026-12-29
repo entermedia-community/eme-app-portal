@@ -21,7 +21,7 @@ class MediadbService {
   Future<Map<String, dynamic>> _headers() async {
     final headers = await SignedTokenProvider.instance.headers();
     if (headers.isEmpty) {
-      throw StateError('Not signed in: no device key available.');
+      throw const MediadbException(_signInAgain);
     }
     return headers;
   }
@@ -200,18 +200,53 @@ class MediadbService {
     return DeployResult.fromJson(Map<String, dynamic>.from(job));
   }
 
-  Future<dynamic> _send(Future<dynamic> Function() request) async {
+  Future<dynamic> _send(
+    Future<dynamic> Function() request, {
+    bool retried = false,
+  }) async {
     try {
       return await request();
     } on DioException catch (e) {
-      if (e.response?.statusCode == 401) {
-        // Stale signature: forget it once and retry so the server sees a
-        // fresh login before we give up.
+      if (e.response?.statusCode == 401 && !retried) {
+        // Stale signature: forget it and retry once with a new one.
         await SignedTokenProvider.instance.clear();
-        return await request();
+        return _send(request, retried: true);
       }
-      throw MediadbException('Network error: ${e.message ?? e}');
+      throw MediadbException(_errorMessage(e));
     }
+  }
+
+  static const _signInAgain = 'Please sign in again';
+
+  /// What to tell the user: the server's own message when it sent one.
+  static String _errorMessage(DioException e) {
+    final status = e.response?.statusCode;
+    if (status == null) {
+      return switch (e.type) {
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout =>
+          'The server took too long to respond',
+        _ => 'Cannot reach the server',
+      };
+    }
+    if (status == 401) return _signInAgain;
+    final body = e.response?.data;
+    if (body is Map) {
+      final response = body['response'];
+      final message =
+          body['error_description'] ??
+          body['error'] ??
+          (response is Map
+              ? response['details'] ?? response['message'] ?? response['error']
+              : null);
+      if (message is String && message.isNotEmpty) return message;
+    }
+    return switch (status) {
+      403 => 'You do not have permission to do this',
+      404 => 'Not found',
+      _ => 'Server error ($status)',
+    };
   }
 }
 

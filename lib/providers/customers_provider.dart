@@ -30,7 +30,7 @@ class CustomersData {
 class CustomersDataNotifier extends AsyncNotifier<CustomersData> {
   @override
   Future<CustomersData> build() async {
-    final service = ref.read(mediadbServiceProvider);
+    final service = ref.watch(mediadbServiceProvider);
     final professionalsJson = await service.search('emeaiprofessional');
     return CustomersData(
       professionals: professionalsJson.map(RecordRef.fromJson).toList(),
@@ -48,8 +48,9 @@ class CustomersDataNotifier extends AsyncNotifier<CustomersData> {
       'emeaiprofessional':
           professionalId == null ? null : {'id': professionalId},
     });
-    ref.invalidateSelf();
     ref.invalidate(clientSearchProvider);
+    ref.invalidate(clientProvider(clientId));
+    ref.invalidate(allClientsProvider);
   }
 }
 
@@ -59,34 +60,29 @@ final customersDataProvider =
     );
 
 /// The current customers-page query: free text matched against name, email
-/// and note, an optional AiProfessional filter and a sort order.
+/// and note, a sort order, and optional filters. A null filter means "all";
+/// an empty [status] means clients without a status.
 class ClientQuery {
   final String text;
   final String? professionalId;
+  final String? status;
   final CustomerSort sort;
 
   const ClientQuery({
     this.text = '',
     this.professionalId,
+    this.status,
     this.sort = CustomerSort.nameAsc,
   });
 
-  ClientQuery copyWith({
-    String? text,
-    String? professionalId,
-    CustomerSort? sort,
-  }) {
-    return ClientQuery(
-      text: text ?? this.text,
-      professionalId: professionalId ?? this.professionalId,
-      sort: sort ?? this.sort,
-    );
-  }
+  /// The filters are applied here and not on the server: the search API
+  /// cannot AND them into an ORed text query.
+  bool matches(NewClientRecord client) =>
+      (professionalId == null || client.aiProfessional?.id == professionalId) &&
+      (status == null || client.clientStatus == status);
 
   /// The server-side search body. Text is matched with `orqueries` (one
-  /// child per field, ORed together); the AiProfessional filter cannot be
-  /// ANDed into an OR query on this API, so it is applied client-side in
-  /// [ClientSearchNotifier.build] instead.
+  /// child per field, ORed together).
   Map<String, dynamic> toQuery() {
     final q = text.trim();
     if (q.isEmpty) {
@@ -110,26 +106,22 @@ class ClientQuery {
   }
 }
 
-/// Server-side searched client list for the customers page. Re-runs the
-/// mediadb search REST API whenever [clientQueryProvider] changes.
+/// Clients found by the server for the text and sort order of
+/// [clientQueryProvider], before its filters. Disposed with the page, so
+/// another user never sees these rows.
 class ClientSearchNotifier extends AsyncNotifier<List<NewClientRecord>> {
   @override
   Future<List<NewClientRecord>> build() async {
-    final query = ref.watch(clientQueryProvider);
-    final service = ref.read(mediadbServiceProvider);
+    ref.watch(clientQueryProvider.select((q) => (q.text, q.sort)));
+    final query = ref.read(clientQueryProvider);
+    final service = ref.watch(mediadbServiceProvider);
     final json = await service.searchQuery(
       'emnewclient',
       query: query.toQuery(),
       sortBy: query.sort.sortBy,
       hitsPerPage: 200,
     );
-    final clients = json.map(NewClientRecord.fromJson).toList();
-    // The AiProfessional filter is applied here: the search API cannot
-    // AND it into an ORed text query.
-    if (query.professionalId == null) return clients;
-    return clients
-        .where((c) => c.aiProfessional?.id == query.professionalId)
-        .toList();
+    return json.map(NewClientRecord.fromJson).toList();
   }
 }
 
@@ -137,21 +129,85 @@ final clientQueryProvider =
     NotifierProvider<ClientQueryNotifier, ClientQuery>(ClientQueryNotifier.new);
 
 class ClientQueryNotifier extends Notifier<ClientQuery> {
+  /// Changes when the search text is replaced from outside the search box.
+  int searchGeneration = 0;
+
   @override
-  ClientQuery build() => const ClientQuery();
+  ClientQuery build() {
+    ref.watch(mediadbServiceProvider); // starts empty for another user
+    return const ClientQuery();
+  }
 
-  void setText(String text) => state = state.copyWith(text: text);
+  void setText(String text) => state = ClientQuery(
+    text: text,
+    professionalId: state.professionalId,
+    status: state.status,
+    sort: state.sort,
+  );
 
-  void setProfessional(String? professionalId) =>
-      state = state.copyWith(professionalId: professionalId);
+  void setProfessional(String? professionalId) => state = ClientQuery(
+    text: state.text,
+    professionalId: professionalId,
+    status: state.status,
+    sort: state.sort,
+  );
 
-  void setSort(CustomerSort sort) => state = state.copyWith(sort: sort);
+  void setStatus(String? status) => state = ClientQuery(
+    text: state.text,
+    professionalId: state.professionalId,
+    status: status,
+    sort: state.sort,
+  );
+
+  void setSort(CustomerSort sort) => state = ClientQuery(
+    text: state.text,
+    professionalId: state.professionalId,
+    status: state.status,
+    sort: sort,
+  );
+
+  /// Shows exactly the clients with this status.
+  void showStatus(String status) {
+    searchGeneration++;
+    state = ClientQuery(status: status);
+  }
 }
 
 final clientSearchProvider =
-    AsyncNotifierProvider<ClientSearchNotifier, List<NewClientRecord>>(
-      ClientSearchNotifier.new,
-    );
+    AsyncNotifierProvider.autoDispose<
+      ClientSearchNotifier,
+      List<NewClientRecord>
+    >(ClientSearchNotifier.new);
+
+/// One client by id, for a link to a client the list does not contain. Null
+/// when it does not exist.
+final clientProvider = FutureProvider.autoDispose
+    .family<NewClientRecord?, String>((ref, id) async {
+      final rows = await ref
+          .watch(mediadbServiceProvider)
+          .searchQuery(
+            'emnewclient',
+            query: {
+              'terms': [
+                {'field': 'id', 'operation': 'exact', 'value': id},
+              ],
+            },
+            maxHits: 1,
+          );
+      return rows.map(NewClientRecord.fromJson).firstOrNull;
+    });
+
+/// Every client by id, for the dashboard's counts and names.
+final allClientsProvider = FutureProvider<Map<String, NewClientRecord>>((
+  ref,
+) async {
+  final rows = await ref
+      .watch(mediadbServiceProvider)
+      .search('emnewclient', hitsPerPage: 500);
+  return {
+    for (final client in rows.map(NewClientRecord.fromJson)) client.id: client,
+  };
+});
 
 /// The activity rows of one client: entityactivityhistory rows with
 /// moduleid emnewclient and entityid the client id, newest first. Keyed by
@@ -164,7 +220,7 @@ class ClientActivityNotifier extends AsyncNotifier<List<ActivityRecord>> {
 
   @override
   Future<List<ActivityRecord>> build() async {
-    final service = ref.read(mediadbServiceProvider);
+    final service = ref.watch(mediadbServiceProvider);
     final json = await service.searchQuery(
       'entityactivityhistory',
       query: {
@@ -202,6 +258,9 @@ class ClientActivityNotifier extends AsyncNotifier<List<ActivityRecord>> {
     await service.put('emnewclient', clientId, {'clientstatus': 'Active'});
     ref.invalidateSelf();
     ref.invalidate(clientSearchProvider);
+    ref.invalidate(clientProvider(clientId));
+    ref.invalidate(allClientsProvider);
+    ref.invalidate(recentActivityProvider);
   }
 }
 
@@ -210,60 +269,22 @@ final clientActivityProvider = AsyncNotifierProvider.family<
   ClientActivityNotifier.new,
 );
 
-/// One recent activity on the dashboard, with the client it belongs to
-/// resolved. The client is null when its row no longer exists.
-class RecentActivity {
-  final ActivityRecord activity;
-  final NewClientRecord? client;
-
-  const RecentActivity({required this.activity, this.client});
-}
-
-/// The most recent activity rows across all clients (entityactivityhistory,
-/// newest first, 20 rows), each paired with its client record so the
-/// dashboard can show client names and open the client dialog.
-class RecentActivityNotifier extends AsyncNotifier<List<RecentActivity>> {
-  @override
-  Future<List<RecentActivity>> build() async {
-    final service = ref.read(mediadbServiceProvider);
-    final rows = await service.searchQuery(
-      'entityactivityhistory',
-      query: {
-        'terms': [
-          {'field': 'moduleid', 'operation': 'exact', 'value': 'emnewclient'},
-        ],
-      },
-      sortBy: 'dateDown',
-      hitsPerPage: 20,
-      maxHits: 20,
-    );
-    final activities = rows.map(ActivityRecord.fromJson).toList();
-
-    // Resolve the client for each activity in as few requests as possible:
-    // a single search of all clients, mapped by id.
-    final clientRows = await service.searchQuery(
-      'emnewclient',
-      query: {
-        'terms': [
-          {'field': 'id', 'operation': 'matches', 'value': '*'},
-        ],
-      },
-      hitsPerPage: 500,
-    );
-    final clientsById = <String, NewClientRecord>{};
-    for (final row in clientRows) {
-      final client = NewClientRecord.fromJson(row);
-      if (client.id.isNotEmpty) clientsById[client.id] = client;
-    }
-
-    return [
-      for (final activity in activities)
-        RecentActivity(activity: activity, client: clientsById[activity.entityId]),
-    ];
-  }
-}
-
-final recentActivityProvider =
-    AsyncNotifierProvider<RecentActivityNotifier, List<RecentActivity>>(
-  RecentActivityNotifier.new,
-);
+/// The 20 most recent activity rows across all clients, newest first.
+final recentActivityProvider = FutureProvider<List<ActivityRecord>>((
+  ref,
+) async {
+  final rows = await ref
+      .watch(mediadbServiceProvider)
+      .searchQuery(
+        'entityactivityhistory',
+        query: {
+          'terms': [
+            {'field': 'moduleid', 'operation': 'exact', 'value': 'emnewclient'},
+          ],
+        },
+        sortBy: 'dateDown',
+        hitsPerPage: 20,
+        maxHits: 20,
+      );
+  return rows.map(ActivityRecord.fromJson).toList();
+});

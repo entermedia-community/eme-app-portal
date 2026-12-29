@@ -1,0 +1,142 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/ph.dart';
+import 'states.dart';
+
+/// True while the open form has changes that are not saved. The form routes
+/// ask before leaving (`confirmLeave` in router.dart).
+final unsavedChangesProvider = NotifierProvider<UnsavedChanges, bool>(
+  UnsavedChanges.new,
+);
+
+class UnsavedChanges extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
+
+/// A titled group of fields.
+class FormSection {
+  const FormSection(this.title, this.fields);
+
+  final String title;
+  final List<Widget> fields;
+}
+
+/// Page around a create or edit form: grouped fields, and a save button that
+/// stays in view.
+class RecordFormPage extends ConsumerStatefulWidget {
+  const RecordFormPage({
+    super.key,
+    required this.title,
+    required this.saveLabel,
+    required this.savedMessage,
+    required this.sections,
+    required this.onSave,
+    this.onSaved,
+  });
+
+  final String title;
+  final String saveLabel;
+  final String savedMessage;
+  final List<FormSection> sections;
+
+  /// Saves and returns the record's id.
+  final Future<String> Function() onSave;
+
+  /// Where to go afterwards; by default back.
+  final void Function(String id)? onSaved;
+
+  @override
+  ConsumerState<RecordFormPage> createState() => _RecordFormPageState();
+}
+
+class _RecordFormPageState extends ConsumerState<RecordFormPage> {
+  final _formKey = GlobalKey<FormState>();
+  bool _saving = false;
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving = true);
+    try {
+      final id = await widget.onSave();
+      if (!mounted) return;
+      ref.read(unsavedChangesProvider.notifier).set(false);
+      messenger.showSnackBar(SnackBar(content: Text(widget.savedMessage)));
+      final onSaved = widget.onSaved;
+      onSaved == null ? context.pop() : onSaved(id);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not save: $e')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget centered(Widget child) => Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: child,
+      ),
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: Form(
+        key: _formKey,
+        onChanged: () => ref.read(unsavedChangesProvider.notifier).set(true),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: centered(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final section in widget.sections) ...[
+                  Text(section.title, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 16),
+                  for (final field in section.fields) ...[
+                    field,
+                    const SizedBox(height: 16),
+                  ],
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Divider(),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    heightFactor: 1,
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _save,
+                      icon: BusyIcon(Ph.floppyDisk, busy: _saving),
+                      label: Text(_saving ? 'Saving...' : widget.saveLabel),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

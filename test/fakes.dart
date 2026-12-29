@@ -1,0 +1,232 @@
+import 'package:eme_app_portal/app.dart';
+import 'package:eme_app_portal/models/deploy_result.dart';
+import 'package:eme_app_portal/providers/portal_provider.dart';
+import 'package:eme_app_portal/router.dart';
+import 'package:eme_app_portal/services/mediadb_service.dart';
+import 'package:eme_app_sdk/eme_app_sdk.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+const phone = Size(480, 900);
+const desktop = Size(1200, 900);
+
+final ada = EmUser.fromJson({
+  'id': 'ada',
+  'email': 'ada@example.com',
+  'firstname': 'Ada',
+  'lastname': 'Jones',
+});
+
+/// Accepts the code 123456 for any email.
+class FakeAuthService implements IAuthService {
+  FakeAuthService({this.user});
+
+  EmUser? user;
+
+  @override
+  Future<EmUser?> checkAuthSession() async => user;
+  @override
+  Future<String?> getAuthToken() async => user == null ? null : 'token';
+  @override
+  Future<FirebaseCredentials?> getFirebaseCredentials() async => null;
+  @override
+  Future<SendUserCodeResult> sendUserCode({
+    required String email,
+    String? firstName,
+    String? lastName,
+  }) async =>
+      SendUserCodeResult(status: SendUserCodeStatus.ok, email: email);
+  @override
+  Future<LoginResult> loginWithCode({
+    required String email,
+    required String code,
+  }) async => code == '123456'
+      ? LoginResult(isSuccess: true, user: ada, token: 'token')
+      : const LoginResult(isSuccess: false, errorMessage: 'Wrong code');
+  @override
+  Future<void> logout() async => user = null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Map<String, dynamic> _ref(String id, String name) => {'id': id, 'name': name};
+
+/// An in-memory mediadb. It understands the terms the portal sends.
+class FakeMediadb extends MediadbService {
+  FakeMediadb({this.empty = false});
+
+  final bool empty;
+
+  /// Tables whose search fails, and an error for every save.
+  final failing = <String>{};
+  String? putError;
+  final puts = <(String table, String id, Map<String, dynamic> data)>[];
+  int deploys = 0;
+
+  late final Map<String, List<Map<String, dynamic>>> tables = empty
+      ? {}
+      : {
+          'emeaiprofessional': [_ref('dana', 'Dana Reyes'), _ref('lee', 'Lee Park')],
+          'deploymenthost': [_ref('h1', 'fsn-01'), _ref('h2', 'nbg-02')],
+          'serverstatus': [
+            _ref('requested', 'Requested'),
+            _ref('created', 'Created'),
+            _ref('paying', 'Paying'),
+            _ref('expired', 'Expired'),
+            _ref('deleted', 'Deleted'),
+          ],
+          'emeserver': [
+            for (final (id, name, status, pro) in const [
+              ('s1', 'Acme Media', 'paying', 'dana'),
+              ('s2', 'Birch Studio', 'paying', 'lee'),
+              ('s3', 'Corda Archive', 'requested', 'dana'),
+              ('s4', 'Delta Film', 'expired', 'lee'),
+            ])
+              {
+                'id': id,
+                'name': {'en': name},
+                'serverstatus': {'id': status, 'name': status},
+                'emeaiprofessional': [_ref(pro, pro == 'dana' ? 'Dana Reyes' : 'Lee Park')],
+                'hostmachine': _ref('h1', 'fsn-01'),
+                'baseurl': 'https://$id.example.com',
+                'servermediadburl': 'https://$id.example.com/site/mediadb',
+                'serverdescription': 'Media library of $name',
+                'membercount': 12,
+              },
+          ],
+          'emeapp': [
+            {
+              'id': 'a1',
+              'name': 'Portal',
+              'emeserver': [_ref('s1', 'Acme Media')],
+            },
+          ],
+          'emnewclient': [
+            for (final (id, name, status, pro) in const [
+              ('c1', 'Alder Group', 'Active', 'dana'),
+              ('c2', 'Bright Harbor', 'Old', ''),
+              ('c3', 'Cedar Works', 'Active', 'lee'),
+              ('c4', 'Dune Records', 'No activity', ''),
+            ])
+              {
+                'id': id,
+                'name': name,
+                'clientstatus': status,
+                'email': 'office@${name.split(' ').first.toLowerCase()}.example.com',
+                'phonenumber': '+1 555 0100',
+                'longcaption': 'Asked about moving their archive.',
+                if (pro.isNotEmpty)
+                  'emeaiprofessional': _ref(pro, pro == 'dana' ? 'Dana Reyes' : 'Lee Park'),
+              },
+          ],
+          'entityactivityhistory': [
+            for (final (id, client, operation, details) in const [
+              ('e1', 'c1', 'call', 'Called about the onboarding plan'),
+              ('e2', 'c3', 'note', 'Wants a second workspace for the design team'),
+              ('e3', 'c1', 'email', 'Sent the quote'),
+            ])
+              {
+                'id': id,
+                'moduleid': 'emnewclient',
+                'entityid': client,
+                'operation': operation,
+                'historydetails': details,
+                'date': '2026-03-04T10:00:00Z',
+                'user': _ref('ada', 'Ada Jones'),
+              },
+          ],
+        };
+
+  @override
+  Future<List<Map<String, dynamic>>> searchQuery(
+    String searchtype, {
+    required Map<String, dynamic> query,
+    String? sortBy,
+    int hitsPerPage = 100,
+    int? maxHits,
+  }) async {
+    if (failing.contains(searchtype)) {
+      throw MediadbException('No access to $searchtype');
+    }
+    bool matches(Map<String, dynamic> row, Map<String, dynamic> term) {
+      final field = row[term['field']];
+      final value = '${(field is Map ? field['id'] : field) ?? ''}';
+      return switch (term['operation']) {
+        'exact' => value == term['value'],
+        'contains' => value.toLowerCase().contains('${term['value']}'),
+        _ => true,
+      };
+    }
+
+    bool all(Map<String, dynamic> row, Map<String, dynamic> q) =>
+        (q['terms'] as List).every((t) => matches(row, t));
+    final or = query['orqueries'] as List?;
+    final rows = [
+      for (final row in tables[searchtype] ?? const <Map<String, dynamic>>[])
+        if (or == null ? all(row, query) : or.any((q) => all(row, q))) row,
+    ];
+    if (sortBy == 'nameDown') return rows.reversed.toList();
+    return rows;
+  }
+
+  @override
+  Future<String> put(
+    String searchtype,
+    String id,
+    Map<String, dynamic> data,
+  ) async {
+    if (putError != null) throw MediadbException(putError!);
+    puts.add((searchtype, id, data));
+    final rows = tables.putIfAbsent(searchtype, () => []);
+    final row = rows.where((r) => r['id'] == id).firstOrNull;
+    if (row != null) {
+      row.addAll(data);
+      return id;
+    }
+    final newId = 'new${rows.length}';
+    rows.add({...data, 'id': newId});
+    return newId;
+  }
+
+  @override
+  Future<String> currentUsername() async => 'ada';
+
+  @override
+  Future<DeployResult> runScenario({
+    required String serverRoot,
+    required String scenarioId,
+    Map<String, String> params = const {},
+  }) async {
+    deploys++;
+    return DeployResult.fromJson({'status': 'complete'});
+  }
+}
+
+Future<ProviderContainer> pumpApp(
+  WidgetTester tester, {
+  EmUser? user,
+  Size size = phone,
+  MediadbService? mediadb,
+  String? path,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        authServiceProvider.overrideWithValue(FakeAuthService(user: user)),
+        mediadbServiceProvider.overrideWithValue(
+          mediadb ?? FakeMediadb(empty: true),
+        ),
+      ],
+      child: const App(),
+    ),
+  );
+  final container = ProviderScope.containerOf(tester.element(find.byType(App)));
+  if (path != null) container.read(routerProvider).go(path);
+  await tester.pumpAndSettle();
+  return container;
+}

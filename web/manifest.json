@@ -1,11 +1,11 @@
 {
-    "name": "eme_app_portal",
-    "short_name": "eme_app_portal",
+    "name": "Portal",
+    "short_name": "Portal",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FAFAF9",
+    "theme_color": "#476800",
+    "description": "EME portal: servers, apps and customers.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
