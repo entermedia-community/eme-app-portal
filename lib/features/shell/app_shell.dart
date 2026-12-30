@@ -15,6 +15,7 @@ const _sections = [
   ('/dashboard', 'Dashboard', Ph.gauge, PhFill.gauge),
   ('/servers', 'Servers', Ph.database, PhFill.database),
   ('/customers', 'Contacts', Ph.users, PhFill.users),
+  ('/groups', 'Groups', Ph.usersThree, PhFill.usersThree),
 ];
 
 /// A section of its own in the wide sidebar ([MailboxNav]), and one more

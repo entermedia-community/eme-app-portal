@@ -289,7 +289,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Description'),
         '',
       );
-      await tester.pageBack();
+      await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
       expect(find.text('Discard changes?'), findsOneWidget);
       await tester.tap(find.text('Keep editing'));
@@ -315,7 +315,7 @@ void main() {
         mediadb: FakeMediadb(),
         path: '/servers/s1/apps/a1/edit',
       );
-      await tester.pageBack();
+      await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
       expect(find.text('Discard changes?'), findsNothing);
       expect(find.byType(ServerPanel), findsOneWidget);
@@ -365,6 +365,10 @@ void main() {
       '/customers/new',
       '/customers/c1',
       '/customers/c1?tab=activity',
+      '/groups',
+      '/groups/new',
+      '/groups/g1',
+      '/groups/g1/edit',
       '/mailbox',
       '/mailbox/c1',
       '/mailbox/c1/in.1.3',

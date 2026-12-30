@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/ph.dart';
+import 'form_dialog.dart';
 import 'states.dart';
 
 /// True while the open form has changes that are not saved. The form routes
@@ -26,7 +27,7 @@ class FormSection {
   final List<Widget> fields;
 }
 
-/// Page around a create or edit form: grouped fields, and a save button that
+/// Frame around a create or edit form: grouped fields, and a save button that
 /// stays in view.
 class RecordFormPage extends ConsumerStatefulWidget {
   const RecordFormPage({
@@ -61,16 +62,22 @@ class _RecordFormPageState extends ConsumerState<RecordFormPage> {
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final messenger = ScaffoldMessenger.of(context);
+    // Of the page behind the form, which stays.
+    final pageMessenger = ScaffoldMessenger.of(
+      Navigator.of(context, rootNavigator: true).context,
+    );
     setState(() => _saving = true);
     try {
       final id = await widget.onSave();
       if (!mounted) return;
       ref.read(unsavedChangesProvider.notifier).set(false);
-      messenger.showSnackBar(SnackBar(content: Text(widget.savedMessage)));
+      pageMessenger.showSnackBar(SnackBar(content: Text(widget.savedMessage)));
       final onSaved = widget.onSaved;
       onSaved == null ? context.pop() : onSaved(id);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not save: $e')));
+      (mounted ? messenger : pageMessenger).showSnackBar(
+        SnackBar(content: Text('Could not save: $e')),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -86,8 +93,8 @@ class _RecordFormPageState extends ConsumerState<RecordFormPage> {
       ),
     );
 
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+    return FormFrame(
+      title: widget.title,
       body: Form(
         key: _formKey,
         onChanged: () => ref.read(unsavedChangesProvider.notifier).set(true),
@@ -111,7 +118,7 @@ class _RecordFormPageState extends ConsumerState<RecordFormPage> {
           ),
         ),
       ),
-      bottomNavigationBar: Column(
+      footer: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Divider(),

@@ -7,11 +7,14 @@ import 'features/auth/login_page.dart';
 import 'features/customers/contact_form_page.dart';
 import 'features/customers/customers_page.dart';
 import 'features/dashboard/dashboard_page.dart';
+import 'features/groups/group_form_page.dart';
+import 'features/groups/groups_page.dart';
 import 'features/mailbox/mailbox_page.dart';
 import 'features/servers/app_form_page.dart';
 import 'features/servers/server_form_page.dart';
 import 'features/servers/servers_page.dart';
 import 'features/shell/app_shell.dart';
+import 'widgets/form_dialog.dart';
 import 'widgets/record_form.dart' show unsavedChangesProvider;
 
 /// Where a signed-in user starts.
@@ -55,13 +58,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     return leave;
   }
 
-  /// A form covers the whole window, on top of the page it belongs to.
+  /// A form opens on top of the page it belongs to.
   GoRoute form(String path, Widget Function(Map<String, String> ids) page) =>
       GoRoute(
         path: path,
         parentNavigatorKey: rootKey,
         onExit: confirmLeave,
-        builder: (_, state) => page(state.pathParameters),
+        pageBuilder: (_, state) => formDialogPage(
+          key: state.pageKey,
+          child: page(state.pathParameters),
+        ),
       );
 
   final router = GoRouter(
@@ -142,6 +148,22 @@ final routerProvider = Provider<GoRouter>((ref) {
                 showActivity: state.uri.queryParameters['tab'] == 'activity',
               ),
             ),
+          ),
+          GoRoute(
+            path: '/groups',
+            pageBuilder: (_, _) => const NoTransitionPage(
+              key: ValueKey('groups'),
+              child: GroupsPage(),
+            ),
+            routes: [form('new', (_) => const GroupFormPage())],
+          ),
+          GoRoute(
+            path: '/groups/:id',
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: const ValueKey('groups'),
+              child: GroupsPage(selectedId: state.pathParameters['id']),
+            ),
+            routes: [form('edit', (ids) => GroupFormPage(groupId: ids['id']))],
           ),
           GoRoute(
             path: '/mailbox',

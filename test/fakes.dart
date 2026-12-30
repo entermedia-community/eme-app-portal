@@ -5,6 +5,7 @@ import 'package:eme_app_portal/router.dart';
 import 'package:eme_app_portal/services/mediadb_service.dart';
 import 'package:eme_app_sdk/eme_app_sdk.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -307,6 +308,101 @@ class FakeMediadb extends MediadbService {
     return {};
   }
 
+  /// Users that can be put in a group, the groups, and every call about them.
+  static const people = {
+    'ada': ('Ada', 'Jones'),
+    'grace': ('Grace', 'Kim'),
+    'omar': ('Omar', 'Diaz'),
+  };
+  String? groupError;
+  bool canViewSettings = false;
+  final groupCalls =
+      <(String action, Map<String, String> data, List<String> files)>[];
+  late final List<Map<String, dynamic>> groups = [
+    if (!empty)
+      for (final (id, name, members) in const [
+        ('g1', 'Design', ['ada', 'grace']),
+        ('g2', 'Sales', ['ada']),
+      ])
+        {
+          'id': id,
+          'name': {'en': name},
+          'collectivedescription': 'The $name people',
+          'description': 'search keywords',
+          'owner': _ref('ada', 'Ada Jones'),
+          'team': [for (final user in members) _member(user)],
+        },
+  ];
+
+  static Map<String, dynamic> _member(String user) => {
+    'id': 'm-$user',
+    'userid': user,
+    'email': '$user@example.com',
+    'firstName': people[user]!.$1,
+    'lastName': people[user]!.$2,
+  };
+
+  @override
+  Future<Map<String, dynamic>> collection(
+    String action, {
+    Map<String, String> params = const {},
+    Map<String, String> fields = const {},
+    Map<String, MultipartFile> files = const {},
+  }) async {
+    groupCalls.add((action, {...params, ...fields}, files.keys.toList()));
+    if (groupError != null) throw MediadbException(groupError!);
+    final group = groups
+        .where((g) => g['id'] == params['collectionid'])
+        .firstOrNull;
+    final team = group?['team'] as List?;
+    switch (action) {
+      case 'viewprojects':
+        return {
+          'response': {
+            'status': 'ok',
+            if (canViewSettings) 'canviewsettings': true,
+          },
+          'results': [
+            for (final g in groups) {...g, 'team': [...g['team'] as List]},
+          ],
+        };
+      case 'create':
+        final id = 'g${groups.length + 1}';
+        groups.add({
+          ...fields,
+          'id': id,
+          'owner': _ref('ada', 'Ada Jones'),
+          'team': [_member('ada')],
+        });
+        return {
+          'response': {'status': 'ok', 'id': id},
+        };
+      case 'update':
+        group!.addAll(fields);
+      case 'addteammember':
+        team!.add(_member(params['userid']!));
+      case 'updateteammember':
+        team!.removeWhere((m) => (m as Map)['id'] == params['memberid']);
+      case 'teamcandidates':
+        return {
+          'users': [
+            for (final MapEntry(:key, :value) in people.entries)
+              if (!team!.any((m) => (m as Map)['userid'] == key) &&
+                  '${value.$1} ${value.$2}'.toLowerCase().contains(
+                    (params['query'] ?? '').toLowerCase(),
+                  ))
+                {
+                  'username': key,
+                  'firstname': value.$1,
+                  'lastname': value.$2,
+                  'email': '$key@example.com',
+                },
+          ],
+        };
+    }
+    return {};
+  }
+
   @override
   Future<DeployResult> runScenario({
     required String serverRoot,
@@ -324,6 +420,7 @@ Future<ProviderContainer> pumpApp(
   Size size = phone,
   MediadbService? mediadb,
   String? path,
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -336,6 +433,7 @@ Future<ProviderContainer> pumpApp(
         mediadbServiceProvider.overrideWithValue(
           mediadb ?? FakeMediadb(empty: true),
         ),
+        ...overrides,
       ],
       child: const App(),
     ),

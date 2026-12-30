@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/ph.dart';
 import '../../providers/portal_provider.dart';
+import '../../widgets/form_dialog.dart';
 import '../../widgets/states.dart';
 
 /// Loads the picklists and records a form needs before showing it.
@@ -16,10 +17,7 @@ class PortalFormGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    Widget page(Widget body) => Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: body,
-    );
+    Widget page(Widget body) => FormFrame.message(title: title, message: body);
     return ref
         .watch(portalDataProvider)
         .when(

@@ -189,6 +189,60 @@ class MediadbService {
     return Map<String, dynamic>.from(data as Map);
   }
 
+  /// Calls `services/module/librarycollection/<action>`, which works on groups
+  /// and their members. [params] are plain request parameters; [fields] are
+  /// record fields to save, and [files] uploads for asset fields.
+  Future<Map<String, dynamic>> collection(
+    String action, {
+    Map<String, String> params = const {},
+    Map<String, String> fields = const {},
+    Map<String, MultipartFile> files = const {},
+  }) async {
+    final data = await _send(() async {
+      final response = await _dio.post(
+        '$_base/services/module/librarycollection/$action.json',
+        // In the address, because the server needs them before it reads a form.
+        queryParameters: params,
+        data: files.isEmpty
+            ? {
+                if (fields.isNotEmpty) 'field': fields.keys.toList(),
+                for (final MapEntry(:key, :value) in fields.entries)
+                  '$key.value': value,
+              }
+            // Built for every attempt: a form with files can be sent only once.
+            : (FormData()
+                ..fields.addAll([
+                  for (final MapEntry(:key, :value) in fields.entries) ...[
+                    MapEntry('field', key),
+                    MapEntry('$key.value', value),
+                  ],
+                ])
+                ..files.addAll([
+                  for (final MapEntry(:key, :value) in files.entries)
+                    MapEntry(key, value.clone()),
+                ])),
+        options: Options(
+          headers: await _headers(),
+          contentType: files.isEmpty
+              ? Headers.formUrlEncodedContentType
+              : Headers.multipartFormDataContentType,
+          listFormat: ListFormat.multi, // field=name&field=...
+          sendTimeout: const Duration(minutes: 2),
+          receiveTimeout: const Duration(minutes: 1),
+        ),
+      );
+      return response.data;
+    });
+    final response = data is Map ? data['response'] : null;
+    if (response is! Map || response['status'] != 'ok') {
+      final message = response is Map
+          ? response['error'] ?? response['message']
+          : null;
+      throw MediadbException('${message ?? 'The server refused this'}');
+    }
+    return Map<String, dynamic>.from(data as Map);
+  }
+
   /// Runs an automationscenario on the deployments server and waits for the
   /// finished job. The scenario runs synchronously inside the request, so
   /// this call can take a long time; the timeout is generous (10 minutes).
