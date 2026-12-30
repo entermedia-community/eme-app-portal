@@ -6,7 +6,8 @@ import '../../core/ph.dart';
 import '../../providers/mailbox_provider.dart';
 import '../../widgets/states.dart';
 
-/// Asks for the user's own address and password on the mail server.
+/// Asks for the user's own address and password, and for the mail servers when
+/// the server does not know them.
 class ConnectMailForm extends ConsumerStatefulWidget {
   const ConnectMailForm({super.key});
 
@@ -19,6 +20,12 @@ class _ConnectMailFormState extends ConsumerState<ConnectMailForm> {
     text: ref.read(currentUserProvider)?.email ?? '',
   );
   final _password = TextEditingController();
+  final _imap = TextEditingController();
+  final _smtp = TextEditingController();
+  final _username = TextEditingController();
+  bool _imapStartTls = false;
+  bool _smtpStartTls = false;
+  bool _otherServer = false;
   bool _busy = false;
   String? _error;
 
@@ -26,6 +33,9 @@ class _ConnectMailFormState extends ConsumerState<ConnectMailForm> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _imap.dispose();
+    _smtp.dispose();
+    _username.dispose();
     super.dispose();
   }
 
@@ -38,13 +48,62 @@ class _ConnectMailFormState extends ConsumerState<ConnectMailForm> {
     try {
       await ref
           .read(inboxProvider.notifier)
-          .connect(_email.text.trim(), _password.text);
+          .connect(
+            _email.text.trim(),
+            _password.text,
+            servers: _otherServer
+                ? (
+                    imap: _imap.text.trim(),
+                    imapStartTls: _imapStartTls,
+                    smtp: _smtp.text.trim(),
+                    smtpStartTls: _smtpStartTls,
+                    username: _username.text.trim(),
+                  )
+                : null,
+          );
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Widget _server({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    required ({int tls, int startTls}) ports,
+    required bool startTls,
+    required ValueChanged<bool> onStartTls,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      TextField(
+        controller: controller,
+        keyboardType: TextInputType.url,
+        autocorrect: false,
+        textInputAction: TextInputAction.next,
+        decoration: InputDecoration(labelText: label, hintText: hint),
+      ),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<bool>(
+        initialValue: startTls,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Security'),
+        items: [
+          DropdownMenuItem(
+            value: false,
+            child: Text('SSL/TLS (port ${ports.tls})'),
+          ),
+          DropdownMenuItem(
+            value: true,
+            child: Text('STARTTLS (port ${ports.startTls})'),
+          ),
+        ],
+        onChanged: (value) => onStartTls(value!),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -83,10 +142,53 @@ class _ConnectMailFormState extends ConsumerState<ConnectMailForm> {
                   onSubmitted: (_) => _connect(),
                   decoration: InputDecoration(
                     labelText: 'Mail password',
+                    helperText:
+                        'Gmail, Yahoo, iCloud, AOL and Fastmail need an app '
+                        'password, made in the settings of that account.',
+                    helperMaxLines: 3,
                     errorText: _error,
-                    errorMaxLines: 3,
+                    errorMaxLines: 5,
                   ),
                 ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  value: _otherServer,
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() => _otherServer = value!),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Enter the mail servers myself'),
+                ),
+                if (_otherServer) ...[
+                  const SizedBox(height: 8),
+                  _server(
+                    label: 'Incoming server (IMAP)',
+                    hint: 'imap.example.com',
+                    controller: _imap,
+                    ports: (tls: 993, startTls: 143),
+                    startTls: _imapStartTls,
+                    onStartTls: (v) => setState(() => _imapStartTls = v),
+                  ),
+                  const SizedBox(height: 16),
+                  _server(
+                    label: 'Outgoing server (SMTP)',
+                    hint: 'smtp.example.com',
+                    controller: _smtp,
+                    ports: (tls: 465, startTls: 587),
+                    startTls: _smtpStartTls,
+                    onStartTls: (v) => setState(() => _smtpStartTls = v),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _username,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'User name',
+                      helperText: 'Only if it is not your email address',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: _busy ? null : _connect,

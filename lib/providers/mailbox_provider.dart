@@ -35,6 +35,15 @@ class Inbox {
   int get unread => unreadContacts.fold(0, (sum, c) => sum + c.unread);
 }
 
+/// The user's own choice of mail servers. The ports follow from the security.
+typedef MailServers = ({
+  String imap,
+  bool imapStartTls,
+  String smtp,
+  bool smtpStartTls,
+  String username,
+});
+
 class InboxNotifier extends AsyncNotifier<Inbox> {
   @override
   Future<Inbox> build() async {
@@ -63,10 +72,28 @@ class InboxNotifier extends AsyncNotifier<Inbox> {
     return inbox;
   }
 
-  Future<void> connect(String email, String password) async {
+  /// Without [servers], the server knows where the mail of this address is.
+  Future<void> connect(
+    String email,
+    String password, {
+    MailServers? servers,
+  }) async {
     await ref
         .read(mediadbServiceProvider)
-        .mailbox('connect', body: {'email': email, 'password': password});
+        .mailbox(
+          'connect',
+          body: {
+            'email': email,
+            'password': password,
+            if (servers != null) ...{
+              'imapserver': servers.imap,
+              'imapsecurity': servers.imapStartTls ? 'starttls' : 'ssl',
+              'smtpserver': servers.smtp,
+              'smtpsecurity': servers.smtpStartTls ? 'starttls' : 'ssl',
+              if (servers.username.isNotEmpty) 'username': servers.username,
+            },
+          },
+        );
     ref.invalidateSelf();
   }
 

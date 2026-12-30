@@ -207,4 +207,52 @@ void main() {
     expect(find.byType(ConnectMailForm), findsOneWidget);
     expect(inSidebar('Alder Group'), findsNothing);
   });
+
+  for (final size in const [Size(360, 640), desktop]) {
+    testWidgets('own mail servers are sent, at ${size.width.toInt()}px', (
+      tester,
+    ) async {
+      final mediadb = FakeMediadb();
+      await pumpApp(
+        tester,
+        user: ada,
+        size: size,
+        mediadb: mediadb,
+        path: '/mailbox',
+      );
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Finder field(String label) => find.widgetWithText(TextField, label);
+      Map<String, dynamic> sent() =>
+          mediadb.mailCalls.lastWhere((c) => c.$1 == 'connect').$2;
+
+      await tester.enterText(field('Mail password'), 'secret');
+      mediadb.mailError = 'Refused';
+      await tap(find.text('Connect'));
+      expect(find.text('Refused'), findsOneWidget);
+      expect(sent(), {'email': 'ada@example.com', 'password': 'secret'});
+
+      await tap(find.text('Enter the mail servers myself'));
+      await tester.enterText(field('Incoming server (IMAP)'), ' imap.a.com ');
+      await tester.enterText(field('Outgoing server (SMTP)'), 'smtp.a.com');
+      await tap(find.text('SSL/TLS (port 465)'));
+      await tap(find.text('STARTTLS (port 587)').last);
+      mediadb.mailError = null;
+      await tap(find.text('Connect'));
+      expect(sent(), {
+        'email': 'ada@example.com',
+        'password': 'secret',
+        'imapserver': 'imap.a.com',
+        'imapsecurity': 'ssl',
+        'smtpserver': 'smtp.a.com',
+        'smtpsecurity': 'starttls',
+      });
+      expect(find.text('Enter the mail servers myself'), findsNothing);
+    });
+  }
 }
