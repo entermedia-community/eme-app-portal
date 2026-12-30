@@ -1,3 +1,4 @@
+import 'package:eme_app_sdk/eme_app_sdk.dart' show currentUserProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/activity_record.dart';
@@ -24,7 +25,11 @@ enum CustomerSort {
 class CustomersData {
   final List<RecordRef> professionals;
 
-  const CustomersData({required this.professionals});
+  /// The first AiProfessional the signed-in user owns; new contacts are
+  /// assigned to it.
+  final RecordRef? ownProfessional;
+
+  const CustomersData({required this.professionals, this.ownProfessional});
 }
 
 class CustomersDataNotifier extends AsyncNotifier<CustomersData> {
@@ -32,17 +37,25 @@ class CustomersDataNotifier extends AsyncNotifier<CustomersData> {
   Future<CustomersData> build() async {
     final service = ref.watch(mediadbServiceProvider);
     final professionalsJson = await service.search('emeaiprofessional');
+    final username = ref.read(currentUserProvider)?.username;
+    final own = professionalsJson
+        .where((row) => refOrNull(row['owner'])?.id == username)
+        .firstOrNull;
     return CustomersData(
       professionals: professionalsJson.map(RecordRef.fromJson).toList(),
+      ownProfessional: username == null ? null : refOrNull(own),
     );
   }
 
-  /// Creates a contact from its field values and refreshes the lists.
+  /// Creates a contact from its field values, owned by the signed-in user, and
+  /// refreshes the lists.
   /// Returns the new contact's id.
   Future<String> createContact(Map<String, dynamic> data) async {
-    final id = await ref
-        .read(mediadbServiceProvider)
-        .put('emecontact', 'new', data);
+    final username = ref.read(currentUserProvider)?.username;
+    final id = await ref.read(mediadbServiceProvider).put('emecontact', 'new', {
+      ...data,
+      if (username != null) 'owner': {'id': username},
+    });
     ref.invalidate(clientSearchProvider);
     ref.invalidate(allClientsProvider);
     return id;

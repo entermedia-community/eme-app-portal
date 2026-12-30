@@ -187,6 +187,7 @@ void main() {
         'email': 'hello@elm.example.com',
         'clientstatus': 'No activity',
         'emeaiprofessional': {'id': 'lee'},
+        'owner': {'id': 'ada'},
       });
       expect(
         container.read(routerProvider).state.uri.toString(),
@@ -194,6 +195,35 @@ void main() {
       );
       expect(find.byType(ClientPanel), findsOneWidget);
       expect(find.text('5 clients'), findsOneWidget);
+    });
+
+    testWidgets('a new contact goes to the AiProfessional the user owns', (
+      tester,
+    ) async {
+      final mediadb = FakeMediadb();
+      mediadb.tables['emeaiprofessional']![0]['owner'] = {'id': 'someone'};
+      mediadb.tables['emeaiprofessional']![1]['owner'] = {'id': 'ada'};
+      await pumpApp(
+        tester,
+        user: ada,
+        size: desktop,
+        mediadb: mediadb,
+        path: '/customers',
+      );
+      await tester.tap(find.text('New contact'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Name'),
+        'Elm House',
+      );
+      await tester.tap(find.text('Create contact'));
+      await tester.pumpAndSettle();
+      expect(mediadb.puts.single.$3, {
+        'name': 'Elm House',
+        'clientstatus': 'No activity',
+        'emeaiprofessional': {'id': 'lee'},
+        'owner': {'id': 'ada'},
+      });
     });
 
     testWidgets('logging an activity adds it to the list', (tester) async {

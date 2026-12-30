@@ -25,8 +25,8 @@ class UnreadMailBadge extends ConsumerWidget {
   }
 }
 
-/// The Mailbox part of the sidebar: recent mail, and below it a scrolling list
-/// of the contacts it is from.
+/// The Mailbox part of the sidebar: a scrolling list of the contacts with
+/// recent mail. Its title opens the mailbox page.
 class MailboxNav extends ConsumerWidget {
   const MailboxNav({super.key, required this.location});
 
@@ -37,41 +37,60 @@ class MailboxNav extends ConsumerWidget {
     final theme = Theme.of(context);
     final inbox = ref.watch(inboxProvider);
     final value = inbox.value;
-    final (icon, label) = switch (inbox) {
+    // Only when there is something to do about it.
+    final problem = switch (inbox) {
       AsyncError() => (Ph.warning, 'Mail unavailable'),
       _ when value != null && !value.connected => (Ph.plug, 'Connect email'),
-      _ => (Ph.tray, 'Recent mail'),
+      _ => null,
     };
-
     final contacts = value?.contacts ?? const <MailContact>[];
     return CustomScrollView(
       slivers: [
         PinnedHeaderSliver(
-          child: ColoredBox(
+          child: Material(
             color: theme.colorScheme.surfaceContainerLow, // of the sidebar
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        'Mailbox',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                  Semantics(
+                    header: true,
+                    button: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => context.go('/mailbox'),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          'Mailbox',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  _NavTile(
-                    icon: icon,
-                    label: label,
-                    selected: location == '/mailbox',
-                    onTap: () => context.go('/mailbox'),
-                  ),
+                  if (problem case (final icon, final label))
+                    _NavTile(
+                      icon: icon,
+                      label: label,
+                      selected: location == '/mailbox',
+                      onTap: () => context.go('/mailbox'),
+                    )
+                  else if (value != null && contacts.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                      child: Text(
+                        'No mail from contacts',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

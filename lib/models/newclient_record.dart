@@ -40,7 +40,8 @@ class NewClientRecord {
       id: '${json['id'] ?? ''}',
       name: localizedText(json['name']),
       owner: ref(json['owner']),
-      aiProfessional: ref(json['emeaiprofessional']),
+      // The server answers with a list, also for a single one.
+      aiProfessional: refList(json['emeaiprofessional']).firstOrNull,
       email: localizedText(json['email']),
       phoneNumber: localizedText(json['phonenumber']),
       clientStatus: localizedText(json['clientstatus']),

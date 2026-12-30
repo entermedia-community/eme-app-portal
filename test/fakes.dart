@@ -123,10 +123,9 @@ class FakeMediadb extends MediadbService {
                 'phonenumber': '+1 555 0100',
                 'longcaption': 'Asked about moving their archive.',
                 if (pro.isNotEmpty)
-                  'emeaiprofessional': _ref(
-                    pro,
-                    pro == 'dana' ? 'Dana Reyes' : 'Lee Park',
-                  ),
+                  'emeaiprofessional': [
+                    _ref(pro, pro == 'dana' ? 'Dana Reyes' : 'Lee Park'),
+                  ],
               },
           ],
           'entityactivityhistory': [

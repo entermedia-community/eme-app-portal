@@ -45,7 +45,7 @@ void main() {
     expect(inSidebar('1'), findsOneWidget);
   });
 
-  testWidgets('many contacts scroll below Recent mail', (tester) async {
+  testWidgets('many contacts scroll below the title', (tester) async {
     final mediadb = FakeMediadb()..mailConnected = true;
     for (var i = 0; i < 40; i++) {
       mediadb.tables['emecontact']!.add({'id': 'x$i', 'name': 'Person $i'});
@@ -58,7 +58,7 @@ void main() {
       mediadb: mediadb,
     );
     expect(inSidebar('Person 39'), findsNothing);
-    final top = tester.getTopLeft(inSidebar('Recent mail'));
+    final top = tester.getTopLeft(inSidebar('Mailbox'));
     await tester.scrollUntilVisible(
       inSidebar('Person 39'),
       200,
@@ -68,10 +68,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(inSidebar('Recent mail')), top);
+    expect(tester.getTopLeft(inSidebar('Mailbox')), top);
     await tester.tap(inSidebar('Person 39'));
     await tester.pumpAndSettle();
     expect(location(container), '/mailbox/x39');
+  });
+
+  testWidgets('without mail the sidebar says so', (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    mediadb.mails.clear();
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+    );
+    expect(inSidebar('No mail from contacts'), findsOneWidget);
+    await tester.tap(inSidebar('Mailbox'));
+    await tester.pumpAndSettle();
+    expect(location(container), '/mailbox');
   });
 
   testWidgets('the sidebar shows where you are', (tester) async {
@@ -86,7 +101,9 @@ void main() {
       find.ancestor(of: inSidebar(text), matching: find.byType(ListTile)),
     );
     expect(tile('Alder Group').selected, isTrue);
-    expect(tile('Recent mail').selected, isFalse);
+    expect(tile('Cedar Works').selected, isFalse);
+    expect(inSidebar('Recent mail'), findsNothing);
+    expect(inSidebar('No mail from contacts'), findsNothing);
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
       isNull,
@@ -154,7 +171,7 @@ void main() {
 
     for (final leave in [
       () => tester.tap(find.text('Question about the quote')),
-      () => tester.tap(inSidebar('Recent mail')),
+      () => tester.tap(inSidebar('Mailbox')),
     ]) {
       await leave();
       await tester.pumpAndSettle();
@@ -164,7 +181,7 @@ void main() {
       expect(location(container), '/mailbox/c1/in.1.2');
       expect(find.text('My draft'), findsOneWidget);
     }
-    await tester.tap(inSidebar('Recent mail'));
+    await tester.tap(inSidebar('Mailbox'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
     await tester.pumpAndSettle();

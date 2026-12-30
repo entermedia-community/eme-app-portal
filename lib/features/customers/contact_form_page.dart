@@ -20,7 +20,11 @@ class _ContactFormPageState extends ConsumerState<ContactFormPage> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _note = TextEditingController();
+
+  /// The picked AiProfessional. Until the user picks one ([_picked]), it is
+  /// the one they own.
   RecordRef? _professional;
+  bool _picked = false;
 
   @override
   void dispose() {
@@ -30,16 +34,27 @@ class _ContactFormPageState extends ConsumerState<ContactFormPage> {
     super.dispose();
   }
 
-  Map<String, dynamic> _formData() => {
+  Map<String, dynamic> _formData(RecordRef? professional) => {
     'name': _name.text.trim(),
     'email': _email.text.trim(),
     'phonenumber': _phone.text.trim(),
     'longcaption': _note.text.trim(),
     // Becomes Active with the first logged activity.
     'clientstatus': 'No activity',
-    if (_professional case final professional?)
-      'emeaiprofessional': {'id': professional.id},
+    if (professional != null) 'emeaiprofessional': {'id': professional.id},
   }..removeWhere((_, value) => value == '');
+
+  Future<String> _save() async {
+    var professional = _professional;
+    if (!_picked) {
+      // Saved before the list arrived: wait for it.
+      final data = await ref.read(customersDataProvider.future);
+      professional = data.ownProfessional;
+    }
+    return ref
+        .read(customersDataProvider.notifier)
+        .createContact(_formData(professional));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,8 +63,7 @@ class _ContactFormPageState extends ConsumerState<ContactFormPage> {
       title: 'New contact',
       saveLabel: 'Create contact',
       savedMessage: 'Contact created',
-      onSave: () =>
-          ref.read(customersDataProvider.notifier).createContact(_formData()),
+      onSave: _save,
       onSaved: (id) => context.go('/customers/${Uri.encodeComponent(id)}'),
       sections: [
         FormSection('Contact', [
@@ -97,8 +111,11 @@ class _ContactFormPageState extends ConsumerState<ContactFormPage> {
                 ? 'AiProfessional (could not be loaded)'
                 : 'AiProfessional',
             options: data.value?.professionals ?? const [],
-            selected: _professional,
-            onChanged: (r) => setState(() => _professional = r),
+            selected: _picked ? _professional : data.value?.ownProfessional,
+            onChanged: (r) => setState(() {
+              _picked = true;
+              _professional = r;
+            }),
           ),
         ]),
       ],
