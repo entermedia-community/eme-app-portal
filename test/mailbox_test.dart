@@ -25,7 +25,9 @@ void main() {
     expect(inSidebar('Mailbox'), findsOneWidget);
     expect(inSidebar('Alder Group'), findsOneWidget);
     expect(inSidebar('2'), findsOneWidget);
-    expect(inSidebar('Cedar Works'), findsNothing); // nothing unread
+    expect(inSidebar('Cedar Works'), findsOneWidget); // read, but recent
+    expect(inSidebar('0'), findsNothing);
+    expect(inSidebar('Dune Records'), findsNothing); // no mail
 
     await tester.tap(inSidebar('Alder Group'));
     await tester.pumpAndSettle();
@@ -41,6 +43,35 @@ void main() {
     expect(find.text('quote.pdf'), findsOneWidget);
     // Opening it marked it as read.
     expect(inSidebar('1'), findsOneWidget);
+  });
+
+  testWidgets('many contacts scroll below Recent mail', (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    for (var i = 0; i < 40; i++) {
+      mediadb.tables['emecontact']!.add({'id': 'x$i', 'name': 'Person $i'});
+      mediadb.mails.add({...mediadb.mails.last, 'contactid': 'x$i'});
+    }
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+    );
+    expect(inSidebar('Person 39'), findsNothing);
+    final top = tester.getTopLeft(inSidebar('Recent mail'));
+    await tester.scrollUntilVisible(
+      inSidebar('Person 39'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(MailboxNav),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(inSidebar('Recent mail')), top);
+    await tester.tap(inSidebar('Person 39'));
+    await tester.pumpAndSettle();
+    expect(location(container), '/mailbox/x39');
   });
 
   testWidgets('the sidebar shows where you are', (tester) async {

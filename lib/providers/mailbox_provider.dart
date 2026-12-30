@@ -23,16 +23,21 @@ class Inbox {
   const Inbox({
     required this.connected,
     this.email = '',
-    this.unreadContacts = const [],
+    this.contacts = const [],
     this.recent = const [],
   });
 
   final bool connected;
   final String email;
-  final List<MailContact> unreadContacts;
+
+  /// Who recent or unread mail is from, the newest mail first.
+  final List<MailContact> contacts;
   final List<MailSummary> recent;
 
-  int get unread => unreadContacts.fold(0, (sum, c) => sum + c.unread);
+  Iterable<MailContact> get unreadContacts =>
+      contacts.where((c) => c.unread > 0);
+
+  int get unread => contacts.fold(0, (sum, c) => sum + c.unread);
 }
 
 /// The user's own choice of mail servers. The ports follow from the security.
@@ -60,7 +65,7 @@ class InboxNotifier extends AsyncNotifier<Inbox> {
     final inbox = Inbox(
       connected: json['connected'] == true,
       email: '${json['email'] ?? ''}',
-      unreadContacts: [
+      contacts: [
         for (final row in json['contacts'] as List? ?? const [])
           MailContact.fromJson(Map<String, dynamic>.from(row as Map)),
       ],

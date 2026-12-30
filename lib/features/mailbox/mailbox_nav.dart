@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/ph.dart';
+import '../../models/mail_message.dart';
 import '../../providers/mailbox_provider.dart';
 
 String mailContactPath(String contactId) =>
@@ -24,8 +25,8 @@ class UnreadMailBadge extends ConsumerWidget {
   }
 }
 
-/// The Mailbox part of the sidebar: recent mail, and the contacts with unread
-/// mail.
+/// The Mailbox part of the sidebar: recent mail, and below it a scrolling list
+/// of the contacts it is from.
 class MailboxNav extends ConsumerWidget {
   const MailboxNav({super.key, required this.location});
 
@@ -42,37 +43,57 @@ class MailboxNav extends ConsumerWidget {
       _ => (Ph.tray, 'Recent mail'),
     };
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-          child: Semantics(
-            header: true,
-            child: Text(
-              'Mailbox',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+    final contacts = value?.contacts ?? const <MailContact>[];
+    return CustomScrollView(
+      slivers: [
+        PinnedHeaderSliver(
+          child: ColoredBox(
+            color: theme.colorScheme.surfaceContainerLow, // of the sidebar
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Mailbox',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                  _NavTile(
+                    icon: icon,
+                    label: label,
+                    selected: location == '/mailbox',
+                    onTap: () => context.go('/mailbox'),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        _NavTile(
-          icon: icon,
-          label: label,
-          selected: location == '/mailbox',
-          onTap: () => context.go('/mailbox'),
-        ),
-        for (final contact in value?.unreadContacts ?? const [])
-          _NavTile(
-            icon: Ph.user,
-            label: contact.name,
-            count: contact.unread,
-            selected:
-                location == mailContactPath(contact.id) ||
-                location.startsWith('${mailContactPath(contact.id)}/'),
-            onTap: () => context.go(mailContactPath(contact.id)),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          sliver: SliverList.builder(
+            itemCount: contacts.length,
+            itemBuilder: (context, i) {
+              final contact = contacts[i];
+              final path = mailContactPath(contact.id);
+              return _NavTile(
+                icon: Ph.user,
+                label: contact.name,
+                count: contact.unread,
+                selected: location == path || location.startsWith('$path/'),
+                onTap: () => context.go(path),
+              );
+            },
           ),
+        ),
       ],
     );
   }

@@ -249,8 +249,13 @@ class FakeMediadb extends MediadbService {
       case 'inbox':
         if (!mailConnected || empty) return {'connected': mailConnected};
         final unread = <String, int>{};
-        for (final mail in mails.where((m) => m['unread'] == true)) {
-          unread.update('${mail['contactid']}', (n) => n + 1, ifAbsent: () => 1);
+        for (final mail in mails.where((m) => m['sent'] == false)) {
+          final count = mail['unread'] == true ? 1 : 0;
+          unread.update(
+            '${mail['contactid']}',
+            (n) => n + count,
+            ifAbsent: () => count,
+          );
         }
         return {
           'connected': true,
@@ -363,7 +368,11 @@ class FakeMediadb extends MediadbService {
             if (canViewSettings) 'canviewsettings': true,
           },
           'results': [
-            for (final g in groups) {...g, 'team': [...g['team'] as List]},
+            for (final g in groups)
+              {
+                ...g,
+                'team': [...g['team'] as List],
+              },
           ],
         };
       case 'create':
