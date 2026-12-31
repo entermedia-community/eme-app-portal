@@ -1,3 +1,4 @@
+import 'package:eme_app_sdk/eme_app_sdk.dart' show currentUserProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,7 +7,7 @@ import '../../core/format.dart';
 import '../../core/ph.dart';
 import '../../models/goal.dart';
 import '../../providers/goals_provider.dart';
-import '../../theme/app_theme.dart' show StatusTone;
+import '../../theme/app_theme.dart' show GoalColors, StatusTone;
 import '../../widgets/status_badge.dart';
 
 StatusTone _goalTone(String? id) => switch (id) {
@@ -108,8 +109,15 @@ class _GoalCardState extends ConsumerState<GoalCard> {
         due != null &&
         !goal.isDone &&
         due.isBefore(DateTime(now.year, now.month, now.day));
+    final colors = GoalColors.of(context);
+    final surface = colors.surface(goal.level?.id, done: goal.isDone);
     return Card(
       margin: EdgeInsets.zero,
+      color: surface.fill,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: surface.border, width: 1.5),
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
         child: Column(
@@ -134,14 +142,13 @@ class _GoalCardState extends ConsumerState<GoalCard> {
                         ),
                       if (goal.level case final level?)
                         Text(level.name, style: small),
-                      if (due != null)
-                        Text(
+                      if (due != null && goal.isDone)
+                        Text('Due on ${formatDate(due)}', style: small)
+                      else if (due != null)
+                        _due(
                           late
                               ? 'Overdue since ${formatDate(due)}'
                               : 'Due on ${formatDate(due)}',
-                          style: late
-                              ? small?.copyWith(color: theme.colorScheme.error)
-                              : small,
                         ),
                     ],
                   ),
@@ -191,9 +198,29 @@ class _GoalCardState extends ConsumerState<GoalCard> {
               ),
             ),
             for (final task in goal.tasks) ...[
-              const Divider(height: 9),
-              _task(task),
+              Padding(
+                padding: const EdgeInsets.only(right: 8, bottom: 8),
+                child: Material(
+                  color: task.isDone
+                      ? colors.surface(null, done: true).fill
+                      : colors.task,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: BorderSide(
+                      color: task.isDone
+                          ? colors.surface(null, done: true).line
+                          : surface.line,
+                    ),
+                  ),
+                  child: _task(task),
+                ),
+              ),
             ],
+            if (canEdit && !goal.isDone)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, right: 8),
+                child: Divider(color: surface.line),
+              ),
             const SizedBox(height: 8),
             if (_createdText(goal) case final text when text.isNotEmpty)
               Text(text, style: small),
@@ -204,12 +231,14 @@ class _GoalCardState extends ConsumerState<GoalCard> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    OutlinedButton.icon(
+                    FilledButton.icon(
+                      style: _button(colors.add),
                       onPressed: _busy ? null : () => context.go('$_path/task'),
                       icon: const Icon(Ph.plus, size: 18),
                       label: const Text('Add task'),
                     ),
-                    OutlinedButton.icon(
+                    FilledButton.icon(
+                      style: _button(colors.resolve),
                       onPressed: _busy
                           ? null
                           : () => _run(() => _actions.resolve(goal.id)),
@@ -221,6 +250,36 @@ class _GoalCardState extends ConsumerState<GoalCard> {
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  static ButtonStyle _button((Color, Color) colors) => FilledButton.styleFrom(
+    foregroundColor: colors.$1,
+    backgroundColor: colors.$2,
+  );
+
+  Widget _due(String text) {
+    final (color, fill) = GoalColors.of(context).due;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(PhFill.warning, size: 14, color: color),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: color, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -246,6 +305,7 @@ class _GoalCardState extends ConsumerState<GoalCard> {
         if (canEdit && !task.isDone)
           IconButton(
             icon: const Icon(Ph.circle, size: 20),
+            color: GoalColors.of(context).check,
             tooltip: 'Resolve task',
             visualDensity: VisualDensity.compact,
             onPressed: _busy
@@ -262,7 +322,9 @@ class _GoalCardState extends ConsumerState<GoalCard> {
             child: Icon(
               task.isDone ? Ph.checkCircle : Ph.circle,
               size: 20,
-              color: theme.colorScheme.onSurfaceVariant,
+              color: task.isDone
+                  ? GoalColors.of(context).check
+                  : theme.colorScheme.onSurfaceVariant,
             ),
           ),
         Expanded(
@@ -324,6 +386,15 @@ class _GoalCardState extends ConsumerState<GoalCard> {
   Widget _role(GoalTask task, TaskRole role, String path) {
     final theme = Theme.of(context);
     final person = role.person;
+    final goalColors = GoalColors.of(context);
+    final mine =
+        person != null && person.id == ref.watch(currentUserProvider)?.username;
+    final colors = !mine
+        ? goalColors.role
+        : task.isDone
+        ? goalColors.myDoneRole
+        : goalColors.myRole;
+    final count = theme.textTheme.labelMedium?.copyWith(color: colors.text);
     final label = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       child: Text(
@@ -331,77 +402,75 @@ class _GoalCardState extends ConsumerState<GoalCard> {
           [role.role.name, ?person?.name].join(' · '),
           if (role.note.isNotEmpty) role.note,
         ].join('\n'),
-        style: theme.textTheme.bodySmall,
+        style: theme.textTheme.bodySmall?.copyWith(color: colors.text),
       ),
     );
     final form = Uri(
       path: '$path/role',
       queryParameters: {'role': role.role.id, 'person': ?person?.id},
     );
-    return Container(
+    return Material(
+      color: colors.fill,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: widget.canEdit
-                ? _Menu(
-                    tooltip: 'Role actions',
-                    enabled: !_busy,
-                    items: [
-                      ('Edit role', () => context.go('$form')),
-                      (
-                        'Remove role',
-                        () => _delete(
-                          'Remove this role?',
-                          '${role.role.name} is taken off this task.',
-                          () => _actions.deleteRole(task.id, role),
-                          label: 'Remove',
+      borderRadius: BorderRadius.circular(6),
+      child: IntrinsicHeight(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: widget.canEdit
+                  ? _Menu(
+                      tooltip: 'Role actions',
+                      enabled: !_busy,
+                      items: [
+                        ('Edit role', () => context.go('$form')),
+                        (
+                          'Remove role',
+                          () => _delete(
+                            'Remove this role?',
+                            '${role.role.name} is taken off this task.',
+                            () => _actions.deleteRole(task.id, role),
+                            label: 'Remove',
+                          ),
                         ),
+                      ],
+                      child: label,
+                    )
+                  : label,
+            ),
+            if (person != null && widget.canEdit)
+              Tooltip(
+                message: 'Add an action for ${person.name}',
+                child: Material(
+                  color: colors.action,
+                  child: InkWell(
+                    onTap: _busy
+                        ? null
+                        : () => _run(() => _actions.addAction(task.id, role)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
                       ),
-                    ],
-                    child: label,
-                  )
-                : label,
-          ),
-          if (person != null && widget.canEdit)
-            Tooltip(
-              message: 'Add an action for ${person.name}',
-              child: InkWell(
-                onTap: _busy
-                    ? null
-                    : () => _run(() => _actions.addAction(task.id, role)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        '${role.actions}',
-                        style: theme.textTheme.labelMedium,
+                      child: Row(
+                        children: [
+                          Text('${role.actions}', style: count),
+                          const SizedBox(width: 4),
+                          Icon(Ph.plus, size: 14, color: colors.text),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      const Icon(Ph.plus, size: 14),
-                    ],
+                    ),
                   ),
                 ),
+              )
+            else if (person != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Center(child: Text('${role.actions}', style: count)),
               ),
-            )
-          else if (person != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Text(
-                '${role.actions}',
-                style: theme.textTheme.labelMedium,
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

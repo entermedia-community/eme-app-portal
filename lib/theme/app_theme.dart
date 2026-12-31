@@ -39,6 +39,164 @@ class StatusColors extends ThemeExtension<StatusColors> {
       other == null || t < 0.5 ? this : other;
 }
 
+/// Fill, border and inner lines of a goal card.
+typedef GoalSurface = ({Color fill, Color border, Color line});
+
+/// A role on a task: its label, and the darker or lighter part with the count.
+typedef RoleColors = ({Color text, Color fill, Color action});
+
+/// The colors people know from the goals on the website. The border tells the
+/// priority: blue is normal, yellow is high and gray is low.
+class GoalColors extends ThemeExtension<GoalColors> {
+  const GoalColors({
+    required this._levels,
+    required this._other,
+    required this._done,
+    required this.task,
+    required this.role,
+    required this.myRole,
+    required this.myDoneRole,
+    required this.due,
+    required this.add,
+    required this.resolve,
+    required this.check,
+  });
+
+  final Map<String, GoalSurface> _levels;
+  final GoalSurface _other;
+  final GoalSurface _done;
+
+  /// Behind a task that is still to do.
+  final Color task;
+  final RoleColors role;
+
+  /// A role of the user, on a task to do and on a completed one.
+  final RoleColors myRole;
+  final RoleColors myDoneRole;
+
+  /// Text and fill.
+  final (Color, Color) due;
+  final (Color, Color) add;
+  final (Color, Color) resolve;
+
+  /// The icon that resolves a task.
+  final Color check;
+
+  /// By ticketlevel id; a completed goal is green at any level.
+  GoalSurface surface(String? level, {bool done = false}) =>
+      done ? _done : _levels[level] ?? _other;
+
+  static const light = GoalColors(
+    levels: {
+      '1': (
+        fill: Color(0xFFEDF6FF),
+        border: Color(0xFF4BACFF),
+        line: Color(0xFFBEE1FF),
+      ),
+      '2': (
+        fill: Color(0xFFFFF8E0),
+        border: Color(0xFFFFC509),
+        line: Color(0xFFFFE599),
+      ),
+      '3': (
+        fill: Color(0xFFF2F2F2),
+        border: Color(0xFFBDBDBD),
+        line: Color(0xFFDADADA),
+      ),
+    },
+    other: (
+      fill: Colors.white,
+      border: Color(0xFFDCDDD9),
+      line: Color(0xFFDCDDD9),
+    ),
+    done: (
+      fill: Color(0xFFDDFFDD),
+      border: Color(0xFF7FE08B),
+      line: Color(0xFF9FEFAA),
+    ),
+    task: Colors.white,
+    role: (
+      text: Color(0xFF444444),
+      fill: Color(0xFFCFCFCF),
+      action: Color(0xFFC4C4C4),
+    ),
+    myRole: (
+      text: Colors.white,
+      fill: Color(0xFFBB4747),
+      action: Color(0xFFC25050),
+    ),
+    myDoneRole: (
+      text: Colors.white,
+      fill: Color(0xFF37752F),
+      action: Color(0xFF418039),
+    ),
+    due: (Color(0xFF3D2E00), Color(0xFFFFC509)),
+    add: (Colors.white, Color(0xFF1F6BE0)),
+    resolve: (Color(0xFF06352A), Color(0xFF45C9A5)),
+    check: Color(0xFF2E7D32),
+  );
+
+  static const dark = GoalColors(
+    levels: {
+      '1': (
+        fill: Color(0xFF13202E),
+        border: Color(0xFF4B9FEA),
+        line: Color(0xFF27445F),
+      ),
+      '2': (
+        fill: Color(0xFF2A2310),
+        border: Color(0xFFD9A514),
+        line: Color(0xFF5A4A1A),
+      ),
+      '3': (
+        fill: Color(0xFF242523),
+        border: Color(0xFF858882),
+        line: Color(0xFF434540),
+      ),
+    },
+    other: (
+      fill: Color(0xFF1A1B19),
+      border: Color(0xFF3A3C37),
+      line: Color(0xFF3A3C37),
+    ),
+    done: (
+      fill: Color(0xFF15271A),
+      border: Color(0xFF4FA35A),
+      line: Color(0xFF2C5233),
+    ),
+    task: Color(0xFF141513),
+    role: (
+      text: Color(0xFFE5E6E2),
+      fill: Color(0xFF3D3F3B),
+      action: Color(0xFF4B4D48),
+    ),
+    myRole: (
+      text: Colors.white,
+      fill: Color(0xFFB04040),
+      action: Color(0xFFBF4D4D),
+    ),
+    myDoneRole: (
+      text: Colors.white,
+      fill: Color(0xFF37752F),
+      action: Color(0xFF418039),
+    ),
+    due: (Color(0xFF2E2200), Color(0xFFE5B01A)),
+    add: (Colors.white, Color(0xFF2A6FDB)),
+    resolve: (Color(0xFF04291F), Color(0xFF3DB593)),
+    check: Color(0xFF94E594),
+  );
+
+  static GoalColors of(BuildContext context) =>
+      Theme.of(context).extension<GoalColors>()!;
+
+  @override
+  GoalColors copyWith() => this;
+
+  @override
+  GoalColors lerp(GoalColors? other, double t) =>
+      other == null || t < 0.5 ? this : other;
+}
+
 /// The app's look. Pages take colors and text styles from `Theme.of(context)`,
 /// never fixed values, so a rebrand only touches this file.
 abstract final class AppTheme {
@@ -61,13 +219,11 @@ abstract final class AppTheme {
       outlineVariant: const Color(0xFFDCDDD9),
     ),
     StatusColors.light,
+    GoalColors.light,
   );
 
   static ThemeData dark() => _build(
-    ColorScheme.fromSeed(
-      seedColor: seed,
-      brightness: Brightness.dark,
-    ).copyWith(
+    ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark).copyWith(
       primary: const Color(0xFFB1D66B),
       onPrimary: const Color(0xFF1D3300),
       surface: const Color(0xFF141513),
@@ -82,16 +238,21 @@ abstract final class AppTheme {
       outlineVariant: const Color(0xFF3A3C37),
     ),
     StatusColors.dark,
+    GoalColors.dark,
   );
 
-  static ThemeData _build(ColorScheme scheme, StatusColors status) {
+  static ThemeData _build(
+    ColorScheme scheme,
+    StatusColors status,
+    GoalColors goals,
+  ) {
     const buttonSize = Size(64, 48);
     final corners = BorderRadius.circular(8);
     final shape = RoundedRectangleBorder(borderRadius: corners);
     return ThemeData(
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
-      extensions: [status],
+      extensions: [status, goals],
       inputDecorationTheme: InputDecorationTheme(
         border: OutlineInputBorder(borderRadius: corners),
       ),

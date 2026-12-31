@@ -1,6 +1,7 @@
 import 'package:eme_app_portal/features/groups/goal_card.dart';
 import 'package:eme_app_portal/models/goal.dart';
 import 'package:eme_app_portal/router.dart';
+import 'package:eme_app_portal/theme/app_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -270,7 +271,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Task'),
         'Pick a font',
       );
-      await tap(tester, find.widgetWithText(FilledButton, 'Add task'));
+      await tap(tester, find.widgetWithText(FilledButton, 'Add task').last);
       expect(lastCall('savetask'), {
         'collectionid': 'g1',
         'goalid': 'p1',
@@ -388,6 +389,96 @@ void main() {
       mediadb.groupError = null;
       await tap(tester, find.text('Retry'));
       expect(find.text('Launch the site'), findsOneWidget);
+    });
+  });
+
+  group('colors', () {
+    testWidgets('the border tells the priority', (tester) async {
+      mediadb.goals
+        ..clear()
+        ..addAll([
+          for (final level in ['1', '2', '3'])
+            FakeMediadb.goal('l$level', 'Level $level', level: level),
+        ]);
+      await open(tester);
+      for (final (level, color) in [
+        ('1', const Color(0xFF4BACFF)), // blue
+        ('2', const Color(0xFFFFC509)), // yellow
+        ('3', const Color(0xFFBDBDBD)), // gray
+      ]) {
+        final card = tester.widget<Card>(
+          find.descendant(
+            of: find.widgetWithText(GoalCard, 'Level $level'),
+            matching: find.byType(Card),
+          ),
+        );
+        expect((card.shape! as RoundedRectangleBorder).side.color, color);
+      }
+    });
+
+    testWidgets('only a role of the user is red', (tester) async {
+      Map<String, dynamic> role(String person, String name) => {
+        'collectiverole': {'id': 'write', 'name': 'Writer'},
+        'roleuserid': {'id': person, 'name': name},
+        'actioncount': 0,
+      };
+      final task = FakeMediadb.task('t9', 'Shared');
+      (task['roles'] as List).addAll(<Map<String, dynamic>>[
+        role('ada', 'Ada Jones'),
+        role('grace', 'Grace Kim'),
+      ]);
+      mediadb.goals
+        ..clear()
+        ..add(FakeMediadb.goal('p9', 'Roles', tasks: [task]));
+      await open(tester);
+      Finder filled(String text, Color color) => find.ancestor(
+        of: find.text(text),
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.color == color,
+        ),
+      );
+      const colors = GoalColors.light;
+      expect(filled('Writer · Ada Jones', colors.myRole.fill), findsOneWidget);
+      expect(filled('Writer · Grace Kim', colors.role.fill), findsOneWidget);
+      expect(filled('Writer · Grace Kim', colors.myRole.fill), findsNothing);
+    });
+
+    test('text is readable in both themes', () {
+      double contrast(Color a, Color b) {
+        final x = a.computeLuminance() + 0.05;
+        final y = b.computeLuminance() + 0.05;
+        return x > y ? x / y : y / x;
+      }
+
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final c = theme.extension<GoalColors>()!;
+        final fills = [
+          for (final level in ['1', '2', '3', null]) c.surface(level).fill,
+          c.surface(null, done: true).fill,
+          c.task,
+        ];
+        final pairs = [
+          for (final fill in fills) ...[
+            (theme.colorScheme.onSurface, fill),
+            (theme.colorScheme.onSurfaceVariant, fill),
+          ],
+          for (final role in [c.role, c.myRole, c.myDoneRole]) ...[
+            (role.text, role.fill),
+            (role.text, role.action),
+          ],
+          c.due,
+          c.add,
+          c.resolve,
+          (c.check, c.task),
+        ];
+        for (final (text, fill) in pairs) {
+          expect(
+            contrast(text, fill),
+            greaterThanOrEqualTo(4.5),
+            reason: '${theme.brightness}: $text on $fill',
+          );
+        }
+      }
     });
   });
 
