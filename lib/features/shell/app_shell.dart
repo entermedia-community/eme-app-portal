@@ -130,7 +130,7 @@ class AppShell extends StatelessWidget {
                     if (extended) ...[
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Column(children: buttons),
+                        child: Column(spacing: 4, children: buttons),
                       ),
                       Expanded(child: MailboxNav(location: location)),
                     ] else
