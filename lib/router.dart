@@ -7,6 +7,7 @@ import 'features/auth/login_page.dart';
 import 'features/customers/contact_form_page.dart';
 import 'features/customers/customers_page.dart';
 import 'features/dashboard/dashboard_page.dart';
+import 'features/groups/goal_forms.dart';
 import 'features/groups/group_form_page.dart';
 import 'features/groups/groups_page.dart';
 import 'features/mailbox/connect_mail_form.dart';
@@ -42,7 +43,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     return leave;
   }
 
-  /// A form opens on top of the page it belongs to.
+  /// A form opens on top of the page it belongs to. Its [page] gets the
+  /// parameters of the address.
   GoRoute form(String path, Widget Function(Map<String, String> ids) page) =>
       GoRoute(
         path: path,
@@ -50,9 +52,39 @@ final routerProvider = Provider<GoRouter>((ref) {
         onExit: confirmLeave,
         pageBuilder: (_, state) => formDialogPage(
           key: state.pageKey,
-          child: page(state.pathParameters),
+          child: page({...state.uri.queryParameters, ...state.pathParameters}),
         ),
       );
+
+  /// The forms of a goal card, which is in the chat and on the Goals page.
+  List<GoRoute> goalForms() => [
+    form(
+      'goal/:goalId/edit',
+      (ids) => GoalFormPage(groupId: ids['id']!, goalId: ids['goalId']),
+    ),
+    form(
+      'goal/:goalId/task',
+      (ids) => TaskFormPage(groupId: ids['id']!, goalId: ids['goalId']!),
+    ),
+    form(
+      'goal/:goalId/task/:taskId',
+      (ids) => TaskFormPage(
+        groupId: ids['id']!,
+        goalId: ids['goalId']!,
+        taskId: ids['taskId'],
+      ),
+    ),
+    form(
+      'goal/:goalId/task/:taskId/role',
+      (ids) => TaskRoleFormPage(
+        groupId: ids['id']!,
+        goalId: ids['goalId']!,
+        taskId: ids['taskId']!,
+        roleId: ids['role'],
+        personId: ids['person'],
+      ),
+    ),
+  ];
 
   final router = GoRouter(
     navigatorKey: rootKey,
@@ -150,6 +182,21 @@ final routerProvider = Provider<GoRouter>((ref) {
               key: const ValueKey('groups'),
               child: GroupsPage(selectedId: state.pathParameters['id']),
             ),
+            routes: goalForms(),
+          ),
+          GoRoute(
+            path: '/groups/:id/goals',
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: const ValueKey('groups'),
+              child: GroupsPage(
+                selectedId: state.pathParameters['id'],
+                view: GroupView.goals,
+              ),
+            ),
+            routes: [
+              form('new', (ids) => GoalFormPage(groupId: ids['id']!)),
+              ...goalForms(),
+            ],
           ),
           GoRoute(
             path: '/groups/:id/details',
@@ -157,15 +204,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               key: const ValueKey('groups'),
               child: GroupsPage(
                 selectedId: state.pathParameters['id'],
-                showDetails: true,
+                view: GroupView.details,
               ),
             ),
             routes: [form('edit', (ids) => GroupFormPage(groupId: ids['id']))],
           ),
           GoRoute(
             path: '/mailbox',
-            pageBuilder: (_, _) =>
-                const NoTransitionPage(child: MailboxPage()),
+            pageBuilder: (_, _) => const NoTransitionPage(child: MailboxPage()),
             routes: [form('account', (_) => const EditMailAccountPage())],
           ),
           GoRoute(

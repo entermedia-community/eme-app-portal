@@ -11,7 +11,9 @@ import 'package:eme_app_sdk/eme_app_sdk.dart'
         mergeChatMessage;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/goal.dart';
 import '../services/mediadb_service.dart';
+import 'goals_provider.dart' show goalsProvider;
 import 'portal_provider.dart';
 
 /// A message of the user that the server has not sent back yet.
@@ -31,6 +33,8 @@ class GroupChat {
     required this.messages,
     this.names = const {},
     this.attachments = const {},
+    this.goals = const {},
+    this.canEdit = false,
     this.pending = const [],
     this.page = 1,
     this.pages = 1,
@@ -47,6 +51,12 @@ class GroupChat {
 
   /// Names of the attached files, by message id.
   final Map<String, List<String>> attachments;
+
+  /// The goals made from messages, by message id.
+  final Map<String, Goal> goals;
+
+  /// Whether the user is on the team, which may change the goals.
+  final bool canEdit;
   final List<PendingMessage> pending;
 
   /// How many pages of the history are loaded, and how many there are.
@@ -60,6 +70,7 @@ class GroupChat {
     List<ChatMessage>? messages,
     Map<String, String>? names,
     Map<String, List<String>>? attachments,
+    Map<String, Goal>? goals,
     List<PendingMessage>? pending,
     int? page,
     int? pages,
@@ -69,6 +80,8 @@ class GroupChat {
     messages: messages ?? this.messages,
     names: names ?? this.names,
     attachments: attachments ?? this.attachments,
+    goals: goals ?? this.goals,
+    canEdit: canEdit,
     pending: pending ?? this.pending,
     page: page ?? this.page,
     pages: pages ?? this.pages,
@@ -99,6 +112,8 @@ class GroupChatNotifier extends AsyncNotifier<GroupChat> {
   String _me = '';
   int _lastPending = 0;
   final _timers = <int, Timer>{};
+  Future<void>? _refreshing;
+  bool _refreshAgain = false;
 
   @override
   Future<GroupChat> build() async {
@@ -115,7 +130,11 @@ class GroupChatNotifier extends AsyncNotifier<GroupChat> {
       throw const MediadbException('The server did not open the chat');
     }
     final chat = _merge(
-      GroupChat(channel: channel, messages: const []),
+      GroupChat(
+        channel: channel,
+        messages: const [],
+        canEdit: connection['caneditcollection'] == true,
+      ),
       await _history(mediadb, 1),
     );
     if (!ref.mounted) return chat;
@@ -152,10 +171,12 @@ class GroupChatNotifier extends AsyncNotifier<GroupChat> {
   GroupChat _merge(GroupChat chat, Map<String, dynamic> data) {
     final messages = [...chat.messages];
     final attachments = {...chat.attachments};
+    final goals = {...chat.goals};
     var pending = chat.pending;
     // The newest is first.
     for (final row in (data['results'] as List? ?? const []).reversed) {
       final json = _flat(row as Map);
+      goals.remove('${json['id']}'); // it may be deleted
       final message = ChatMessage.fromJson(json);
       // The server sends the messages of all channels of the group.
       if (message.channel != chat.channel || _isHidden(message)) continue;
@@ -168,11 +189,16 @@ class GroupChatNotifier extends AsyncNotifier<GroupChat> {
       ];
       if (files.isNotEmpty) attachments[message.messageId] = files;
     }
+    for (final row in data['goals'] as List? ?? const []) {
+      final goal = Goal.fromJson(row as Map);
+      goals[goal.messageId] = goal;
+    }
     messages.sort((a, b) => a.createdAt.compareTo(b.createdAt));
     final response = data['response'];
     return chat.copyWith(
       messages: messages,
       attachments: attachments,
+      goals: goals,
       pending: pending,
       pages: int.tryParse('${response is Map ? response['pages'] : ''}'),
       names: {
@@ -224,14 +250,16 @@ class GroupChatNotifier extends AsyncNotifier<GroupChat> {
     final chat = state.value;
     if (chat == null ||
         message.isKeepAlive ||
-        message.channel != chat.channel ||
-        _isHidden(message)) {
+        message.channel != chat.channel) {
       return;
     }
     if (message.command == 'messagereload') {
+      // Someone changed the message or its goal.
+      ref.invalidate(goalsProvider);
       unawaited(refresh());
       return;
     }
+    if (_isHidden(message)) return;
     final messages = [...chat.messages];
     final outcome = mergeChatMessage(messages, message);
     if (outcome == ChatMergeOutcome.needsReload) {
@@ -257,13 +285,28 @@ class GroupChatNotifier extends AsyncNotifier<GroupChat> {
     if (connected) unawaited(refresh());
   }
 
-  /// Loads the newest messages again. Without them the chat stays as it is; a
-  /// next refresh gets them.
-  Future<void> refresh() async {
+  /// Loads the messages and goals that are shown again. Without them the chat
+  /// stays as it is; a next refresh gets them.
+  Future<void> refresh() {
+    // One at a time, or an older answer could replace a newer one.
+    _refreshAgain = _refreshing != null;
+    return _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> _refresh() async {
+    do {
+      _refreshAgain = false;
+      await _reload();
+    } while (_refreshAgain && ref.mounted);
+  }
+
+  Future<void> _reload() async {
     try {
-      final data = await _history(ref.read(mediadbServiceProvider), 1);
-      if (!ref.mounted) return;
-      if (state.value case final chat?) state = AsyncData(_merge(chat, data));
+      for (var page = 1; page <= (state.value?.page ?? 0); page++) {
+        final data = await _history(ref.read(mediadbServiceProvider), page);
+        if (!ref.mounted) return;
+        state = AsyncData(_merge(state.requireValue, data));
+      }
     } on MediadbException {
       // The header shows when the connection is lost.
     }

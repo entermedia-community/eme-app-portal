@@ -12,6 +12,7 @@ class RefPicker extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.noneLabel = 'None',
+    this.validator,
   });
 
   final String label;
@@ -19,16 +20,19 @@ class RefPicker extends StatelessWidget {
   final RecordRef? selected;
   final ValueChanged<RecordRef?> onChanged;
 
-  /// Text of the entry that clears the selection.
-  final String noneLabel;
+  /// Text of the entry that clears the selection; null to have none.
+  final String? noneLabel;
+  final FormFieldValidator<RecordRef?>? validator;
 
   @override
   Widget build(BuildContext context) => DropdownButtonFormField<RecordRef?>(
     initialValue: selected,
     isExpanded: true,
     decoration: InputDecoration(labelText: label),
+    validator: validator,
     items: [
-      DropdownMenuItem(value: null, child: Text(noneLabel)),
+      if (noneLabel case final label?)
+        DropdownMenuItem(value: null, child: Text(label)),
       // A set, so a stored value that is no longer offered stays selectable.
       for (final option in {...options, ?selected})
         DropdownMenuItem(

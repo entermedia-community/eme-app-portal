@@ -16,6 +16,9 @@ String groupPath(String id) => '/groups/${Uri.encodeComponent(id)}';
 /// The group's description and members.
 String groupDetailsPath(String id) => '${groupPath(id)}/details';
 
+/// The group's goals.
+String groupGoalsPath(String id) => '${groupPath(id)}/goals';
+
 /// Creates a group, or edits the one with [groupId].
 class GroupFormPage extends ConsumerWidget {
   const GroupFormPage({super.key, this.groupId});

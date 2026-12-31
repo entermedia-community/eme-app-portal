@@ -10,34 +10,42 @@ import '../../widgets/list_detail_layout.dart';
 import '../../widgets/list_tools.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/states.dart';
+import 'goals_view.dart';
 import 'group_chat.dart';
 import 'group_form_page.dart' show groupPath;
 import 'group_logo.dart';
 import 'group_panel.dart';
 
+/// What is open of a group.
+enum GroupView { chat, details, goals }
+
 /// The user's groups. `/groups/<id>` opens the chat of one, and
-/// `/groups/<id>/details` its details on top of that.
+/// `/groups/<id>/details` and `/groups/<id>/goals` a page on top of that.
 class GroupsPage extends StatelessWidget {
-  const GroupsPage({super.key, this.selectedId, this.showDetails = false});
+  const GroupsPage({super.key, this.selectedId, this.view = GroupView.chat});
 
   final String? selectedId;
-  final bool showDetails;
+  final GroupView view;
 
   @override
   Widget build(BuildContext context) {
     final id = selectedId;
     final wide = isWideLayout(context);
     final list = _GroupList(selectedId: id, compact: wide && id != null);
-    // The chat stays alive below the details.
+    // The chat stays alive below the other pages.
     final detail = id == null
         ? null
         : IndexedStack(
             key: ValueKey(id),
-            index: showDetails ? 1 : 0,
+            index: view == GroupView.chat ? 0 : 1,
             sizing: StackFit.expand,
             children: [
               GroupChatView(groupId: id),
-              showDetails ? GroupPanel(groupId: id) : const SizedBox.shrink(),
+              switch (view) {
+                GroupView.chat => const SizedBox.shrink(),
+                GroupView.details => GroupPanel(groupId: id),
+                GroupView.goals => GoalsView(groupId: id),
+              },
             ],
           );
     if (!wide) return ListDetailLayout(list: list, detail: detail);

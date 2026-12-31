@@ -387,6 +387,163 @@ class FakeMediadb extends MediadbService {
     'date': '2026-03-04T10:${'$minute'.padLeft(2, '0')}:0${id.length}.000Z',
   };
 
+  /// The goals of group g1, as `goal.json` has them.
+  bool canEditGoals = true;
+  late final List<Map<String, dynamic>> goals = [
+    if (!empty) ...[
+      goal('p1', 'Launch the site', tasks: [task('t1', 'Write the copy')]),
+      goal('p2', 'Old plan', status: 'completed'),
+    ],
+  ];
+
+  static const _taskStatuses = {
+    '0': 'Requested',
+    '1': 'Pending',
+    '3': 'Completed',
+    '6': 'On Agenda',
+  };
+  static const _roles = {'design': 'Designer', 'write': 'Writer'};
+
+  static Map<String, dynamic> goal(
+    String id,
+    String name, {
+    String status = 'open',
+    String level = '2',
+    String? message,
+    List<Map<String, dynamic>> tasks = const [],
+  }) => {
+    'id': id,
+    'name': name,
+    'ticketnumber': '7',
+    'owner': _ref('ada', 'Ada Jones'),
+    'creationdate': '2026-03-04T10:00:00.000Z',
+    'projectstatus': switch (status) {
+      'open' => _ref('open', 'Not Started'),
+      'inprogress' => _ref('inprogress', 'In Progress'),
+      _ => {'id': status}, // completed is not in the server's list
+    },
+    'ticketlevel': _ref(level, level == '1' ? 'Agenda' : 'Goals'),
+    if (message != null) 'chatparentid': {'id': message},
+    'dueday': '',
+    'tasks': [...tasks],
+  };
+
+  static Map<String, dynamic> task(
+    String id,
+    String text, {
+    String status = '0',
+    String person = 'ada',
+  }) => {
+    'id': id,
+    'comment': text,
+    'taskstatus': _ref(status, _taskStatuses[status]!),
+    'completedby': _ref(person, _name(person)),
+    'roles': <Map<String, dynamic>>[],
+  };
+
+  static String _name(String user) =>
+      people[user] == null ? user : '${people[user]!.$1} ${people[user]!.$2}';
+
+  int _goalIds = 0;
+
+  Map<String, dynamic> _changeGoal(
+    String action,
+    Map<String, String> params,
+    Map<String, String> fields,
+  ) {
+    if (!canEditGoals) {
+      throw const MediadbException('Not allowed to edit this project');
+    }
+    final id = 'new${++_goalIds}';
+    var goal = goals.where((g) => g['id'] == params['goalid']).firstOrNull;
+    Map<String, dynamic>? task;
+    for (final g in goals) {
+      for (final t in g['tasks'] as List) {
+        if ((t as Map)['id'] == params['taskid']) {
+          goal = g;
+          task = t as Map<String, dynamic>;
+        }
+      }
+    }
+    final roles = task?['roles'] as List?;
+    final role =
+        roles?.where((r) {
+              final row = r as Map;
+              return (row['collectiverole'] as Map)['id'] ==
+                      params['collectiverole'] &&
+                  (row['roleuserid'] as Map?)?['id'] == params['roleuserid'];
+            }).firstOrNull
+            as Map<String, dynamic>?;
+    switch (action) {
+      case 'goalfrommessage':
+        final message = chatRows.firstWhere(
+          (r) => r['id'] == params['messageid'],
+        );
+        final lines = '${message['message']}'.split('\n');
+        final agenda = params['agenda'] == 'true';
+        goals.add(
+          FakeMediadb.goal(
+            id,
+            lines.first,
+            level: agenda ? '1' : '2',
+            message: params['messageid'],
+            tasks: [
+              for (final (i, line)
+                  in lines.skip(agenda && lines.length == 1 ? 0 : 1).indexed)
+                FakeMediadb.task('$id-$i', line, status: agenda ? '6' : '0'),
+            ],
+          ),
+        );
+      case 'savegoal':
+        if (goal == null) goals.add(goal = FakeMediadb.goal(id, ''));
+        goal
+          ..['name'] = fields['name']
+          ..['details'] = fields['details']
+          ..['dueday'] = fields['deliverydate']
+          ..['projectstatus'] = {'id': fields['projectstatus']};
+      case 'resolvegoal':
+        goal!['projectstatus'] = {'id': 'completed'};
+      case 'deletegoal':
+        goals.remove(goal);
+      case 'savetask':
+        if (task == null) {
+          (goal!['tasks'] as List).add(task = FakeMediadb.task(id, ''));
+        }
+        if (fields['comment'] case final text?) task['comment'] = text;
+        if (fields['taskstatus'] case final status?) {
+          task['taskstatus'] = _ref(status, _taskStatuses[status]!);
+        }
+        if (fields['completedby'] case final person?) {
+          task['completedby'] = person.isEmpty
+              ? null
+              : _ref(person, _name(person));
+        }
+      case 'deletetask':
+        (goal!['tasks'] as List).remove(task);
+      case 'savetaskrole':
+        final changed =
+            role ??
+            <String, dynamic>{
+              'collectiverole': _ref(
+                params['collectiverole']!,
+                _roles[params['collectiverole']]!,
+              ),
+              'actioncount': 0,
+            };
+        if (params['add'] == 'true') roles!.add(changed);
+        final person = fields['roleuserid']!;
+        changed['roleuserid'] = person.isEmpty
+            ? null
+            : _ref(person, _name(person));
+        changed['note'] = fields['name'];
+      case 'deletetaskrole':
+        roles!.remove(role);
+      case 'addtaskaction':
+        role!['actioncount'] = (role['actioncount'] as int) + 1;
+    }
+    return {'goal': goal};
+  }
+
   static Map<String, dynamic> _member(String user) => {
     'id': 'm-$user',
     'userid': user,
@@ -424,17 +581,79 @@ class FakeMediadb extends MediadbService {
           ],
         };
       case 'connectchat':
-        return {'channel': 'chat-${params['collectionid']}'};
+        return {
+          'channel': 'chat-${params['collectionid']}',
+          'caneditcollection': canEditGoals,
+        };
+      case 'goals':
+        final completed = params['completed'] == 'true';
+        final found = [
+          if (params['collectionid'] == 'g1')
+            for (final g in goals)
+              if (const {
+                    'completed',
+                    'closed',
+                  }.contains((g['projectstatus'] as Map)['id']) ==
+                  completed)
+                g,
+        ];
+        return {
+          'response': {
+            'status': 'ok',
+            'totalhits': found.length,
+            'pages': (found.length / 50).ceil(),
+          },
+          'canedit': canEditGoals,
+          'levels': [_ref('1', 'Agenda'), _ref('2', 'Goals')],
+          'goalstatuses': [
+            _ref('open', 'Not Started'),
+            _ref('inprogress', 'In Progress'),
+            _ref('closed', 'Closed'),
+          ],
+          'taskstatuses': [
+            for (final MapEntry(:key, :value) in _taskStatuses.entries)
+              _ref(key, value),
+          ],
+          'results': found
+              .skip((int.parse(params['page']!) - 1) * 50)
+              .take(50)
+              .toList(),
+        };
+      case 'teamroles':
+        return {
+          'roles': [
+            for (final MapEntry(:key, :value) in _roles.entries)
+              _ref(key, value),
+          ],
+        };
+      case 'goalfrommessage' ||
+          'savegoal' ||
+          'resolvegoal' ||
+          'deletegoal' ||
+          'savetask' ||
+          'deletetask' ||
+          'savetaskrole' ||
+          'deletetaskrole' ||
+          'addtaskaction':
+        return _changeGoal(action, params, fields);
       case 'viewmessages':
         // As the server: newest first, of every channel of the group.
         final size = int.parse(params['hitsperpage']!);
         final all = chatRows.reversed.toList();
+        final shown = all
+            .skip((int.parse(params['page']!) - 1) * size)
+            .take(size)
+            .toList();
         return {
+          'goals': [
+            for (final g in goals)
+              if (shown.any(
+                (m) => m['id'] == (g['chatparentid'] as Map?)?['id'],
+              ))
+                g,
+          ],
           'response': {'status': 'ok', 'pages': (all.length / size).ceil()},
-          'results': all
-              .skip((int.parse(params['page']!) - 1) * size)
-              .take(size)
-              .toList(),
+          'results': shown,
           'users': [
             {'userid': 'omar', 'firstName': 'Omar', 'lastName': 'Diaz'},
           ],

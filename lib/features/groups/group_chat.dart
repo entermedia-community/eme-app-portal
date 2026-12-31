@@ -7,12 +7,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
 import '../../core/ph.dart';
+import '../../providers/goals_provider.dart';
 import '../../providers/group_chat_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../widgets/list_detail_layout.dart';
 import '../../widgets/states.dart';
 import 'chat_message_body.dart';
-import 'group_form_page.dart' show groupDetailsPath;
+import 'goal_card.dart';
+import 'group_form_page.dart' show groupDetailsPath, groupGoalsPath, groupPath;
 import 'group_logo.dart';
 
 /// The chat of one group.
@@ -108,6 +110,11 @@ class GroupChatView extends ConsumerWidget {
                 ),
               ),
               IconButton(
+                icon: const Icon(Ph.flag, size: 20),
+                tooltip: 'Goals',
+                onPressed: () => context.go(groupGoalsPath(groupId)),
+              ),
+              IconButton(
                 icon: const Icon(Ph.info, size: 20),
                 tooltip: 'Group details',
                 onPressed: showDetails,
@@ -185,6 +192,9 @@ class _Messages extends ConsumerStatefulWidget {
 class _MessagesState extends ConsumerState<_Messages> {
   bool _loadingOlder = false;
 
+  /// The message that is being made a goal.
+  String? _flagging;
+
   GroupChatNotifier get _notifier =>
       ref.read(groupChatProvider(widget.groupId).notifier);
 
@@ -204,6 +214,22 @@ class _MessagesState extends ConsumerState<_Messages> {
     } catch (_) {
       if (mounted) _showError(context, 'The assistant did not get your choice');
     }
+  }
+
+  Future<void> _makeGoal(
+    ChatMessage message, {
+    required bool priorities,
+  }) async {
+    if (_flagging != null) return;
+    setState(() => _flagging = message.messageId);
+    try {
+      await ref
+          .read(goalActionsProvider(widget.groupId))
+          .fromMessage(message.messageId, priorities: priorities);
+    } catch (e) {
+      if (mounted) _showError(context, 'Could not make a goal: $e');
+    }
+    if (mounted) setState(() => _flagging = null);
   }
 
   void _retry(PendingMessage message) {
@@ -288,8 +314,33 @@ class _MessagesState extends ConsumerState<_Messages> {
     final working =
         (message.messageStatus?.isActive ?? false) &&
         message.text.trim().isEmpty;
+    final goal = widget.chat.goals[message.messageId];
     return _Bubble(
       mine: mine,
+      bare: goal != null,
+      menu:
+          !widget.chat.canEdit ||
+              goal != null ||
+              message.text.trim().isEmpty ||
+              (message.messageStatus?.isActive ?? false)
+          ? null
+          : PopupMenuButton<bool>(
+              tooltip: 'Message actions',
+              enabled: _flagging == null,
+              onSelected: (priorities) =>
+                  _makeGoal(message, priorities: priorities),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: false, child: Text('Flag as goal')),
+                PopupMenuItem(
+                  value: true,
+                  child: Text('Make priority actions'),
+                ),
+              ],
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(Ph.dotsThree, size: 20),
+              ),
+            ),
       name: mine || !showName
           ? null
           : widget.names[message.userId] ?? message.userId,
@@ -298,7 +349,14 @@ class _MessagesState extends ConsumerState<_Messages> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (working)
+          if (goal != null)
+            GoalCard(
+              groupId: widget.groupId,
+              goal: goal,
+              canEdit: widget.chat.canEdit,
+              page: groupPath(widget.groupId),
+            )
+          else if (working)
             const Text('Working on it…')
           else if (message.text.trim().isNotEmpty || files.isEmpty)
             ChatMessageBody(message: message, onChoice: _choose),
@@ -324,6 +382,8 @@ class _Bubble extends StatelessWidget {
     required this.child,
     this.name,
     this.footer,
+    this.menu,
+    this.bare = false,
     this.onRetry,
   });
 
@@ -331,6 +391,12 @@ class _Bubble extends StatelessWidget {
   final Widget child;
   final String? name;
   final String? footer;
+
+  /// Button beside the [footer].
+  final Widget? menu;
+
+  /// The child has its own background.
+  final bool bare;
 
   /// Set when the message was not sent.
   final VoidCallback? onRetry;
@@ -359,13 +425,17 @@ class _Bubble extends StatelessWidget {
               ),
             Container(
               constraints: const BoxConstraints(maxWidth: 560),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: mine
-                    ? scheme.secondaryContainer
-                    : scheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(12),
-              ),
+              padding: bare
+                  ? null
+                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: bare
+                  ? null
+                  : BoxDecoration(
+                      color: mine
+                          ? scheme.secondaryContainer
+                          : scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
               child: child,
             ),
             if (onRetry != null)
@@ -378,11 +448,20 @@ class _Bubble extends StatelessWidget {
             else if (footer != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  footer!,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      footer!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (menu case final menu?) ...[
+                      const SizedBox(width: 4),
+                      menu,
+                    ],
+                  ],
                 ),
               ),
           ],
