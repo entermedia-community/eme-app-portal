@@ -10,30 +10,63 @@ import '../../widgets/list_detail_layout.dart';
 import '../../widgets/list_tools.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/states.dart';
+import 'group_chat.dart';
 import 'group_form_page.dart' show groupPath;
 import 'group_logo.dart';
 import 'group_panel.dart';
 
-/// The user's groups, with the one in the address (`/groups/<id>`) opened.
+/// The user's groups. `/groups/<id>` opens the chat of one, and
+/// `/groups/<id>/details` its details on top of that.
 class GroupsPage extends StatelessWidget {
-  const GroupsPage({super.key, this.selectedId});
+  const GroupsPage({super.key, this.selectedId, this.showDetails = false});
 
   final String? selectedId;
+  final bool showDetails;
 
   @override
   Widget build(BuildContext context) {
     final id = selectedId;
-    return ListDetailLayout(
-      list: _GroupList(selectedId: id),
-      detail: id == null ? null : GroupPanel(key: ValueKey(id), groupId: id),
+    final wide = isWideLayout(context);
+    final list = _GroupList(selectedId: id, compact: wide && id != null);
+    // The chat stays alive below the details.
+    final detail = id == null
+        ? null
+        : IndexedStack(
+            key: ValueKey(id),
+            index: showDetails ? 1 : 0,
+            sizing: StackFit.expand,
+            children: [
+              GroupChatView(groupId: id),
+              showDetails ? GroupPanel(groupId: id) : const SizedBox.shrink(),
+            ],
+          );
+    if (!wide) return ListDetailLayout(list: list, detail: detail);
+    return LayoutBuilder(
+      builder: (_, constraints) => Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The same widget at both widths, so the list keeps its state.
+          SizedBox(
+            width: detail == null ? constraints.maxWidth : 320,
+            child: list,
+          ),
+          if (detail != null) ...[
+            const VerticalDivider(width: 1),
+            Expanded(child: detail),
+          ],
+        ],
+      ),
     );
   }
 }
 
 class _GroupList extends ConsumerStatefulWidget {
-  const _GroupList({required this.selectedId});
+  const _GroupList({required this.selectedId, required this.compact});
 
   final String? selectedId;
+
+  /// Beside an opened group, with less room.
+  final bool compact;
 
   @override
   ConsumerState<_GroupList> createState() => _GroupListState();
@@ -58,7 +91,7 @@ class _GroupListState extends ConsumerState<_GroupList> {
           title: 'Groups',
           onRefresh: () => ref.invalidate(groupsProvider),
           actions: [
-            if (MediaQuery.sizeOf(context).width < 480)
+            if (widget.compact || MediaQuery.sizeOf(context).width < 480)
               IconButton.filled(
                 onPressed: create,
                 icon: const Icon(Ph.plus, size: 20),
@@ -125,7 +158,7 @@ class _GroupListState extends ConsumerState<_GroupList> {
   Widget _rows(BuildContext context, List<LibraryCollectionModel> groups) {
     void open(LibraryCollectionModel group) => context.go(groupPath(group.id));
 
-    if (!isWideLayout(context)) {
+    if (widget.compact || !isWideLayout(context)) {
       return ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         itemCount: groups.length,
@@ -134,7 +167,12 @@ class _GroupListState extends ConsumerState<_GroupList> {
           final group = groups[i];
           final members = group.team.length;
           return Card(
+            clipBehavior: Clip.antiAlias,
             child: ListTile(
+              selected: widget.compact && group.id == widget.selectedId,
+              selectedTileColor: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHigh,
               onTap: () => open(group),
               leading: LogoImage.of(group, size: 40),
               title: Text(

@@ -44,6 +44,9 @@ void main() {
     await tester.tap(find.text('Design'));
     await tester.pumpAndSettle();
     expect(location(container), '/groups/g1');
+    await tester.tap(find.byTooltip('Group details'));
+    await tester.pumpAndSettle();
+    expect(location(container), '/groups/g1/details');
     expect(find.text('Members (2)'), findsOneWidget);
     expect(find.text('Grace Kim'), findsOneWidget);
     expect(find.text('Owner'), findsOneWidget);
@@ -85,7 +88,7 @@ void main() {
       'priviacylevel': 'commercial',
     });
     expect(call.$3, ['assetportrait']);
-    expect(location(container), '/groups/g3');
+    expect(location(container), '/groups/g3/details');
     expect(find.byType(GroupPanel), findsOneWidget);
     expect(find.text('Members (1)'), findsOneWidget);
   });
@@ -125,7 +128,7 @@ void main() {
       user: ada,
       size: desktop,
       mediadb: mediadb,
-      path: '/groups/g1',
+      path: '/groups/g1/details',
     );
     await tester.tap(find.text('Add people'));
     await tester.pumpAndSettle();
@@ -174,7 +177,7 @@ void main() {
         user: ada,
         size: desktop,
         mediadb: mediadb,
-        path: '/groups/g1',
+        path: '/groups/g1/details',
       );
       expect(find.text('Omar'), findsOneWidget);
       expect(
@@ -193,7 +196,7 @@ void main() {
       user: ada,
       size: desktop,
       mediadb: mediadb,
-      path: '/groups/g1/edit',
+      path: '/groups/g1/details/edit',
     );
     expect(
       find.descendant(

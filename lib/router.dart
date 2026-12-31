@@ -150,6 +150,16 @@ final routerProvider = Provider<GoRouter>((ref) {
               key: const ValueKey('groups'),
               child: GroupsPage(selectedId: state.pathParameters['id']),
             ),
+          ),
+          GoRoute(
+            path: '/groups/:id/details',
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: const ValueKey('groups'),
+              child: GroupsPage(
+                selectedId: state.pathParameters['id'],
+                showDetails: true,
+              ),
+            ),
             routes: [form('edit', (ids) => GroupFormPage(groupId: ids['id']))],
           ),
           GoRoute(

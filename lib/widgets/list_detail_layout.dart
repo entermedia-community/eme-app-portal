@@ -46,11 +46,15 @@ class DetailHeader extends StatelessWidget {
     required this.title,
     required this.onClose,
     this.badge,
+    this.backTooltip = 'Back to the list',
   });
 
   final String title;
   final Widget? badge;
   final VoidCallback onClose;
+
+  /// Of the back button on small screens.
+  final String backTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +66,7 @@ class DetailHeader extends StatelessWidget {
           if (!wide)
             IconButton(
               icon: const Icon(Ph.arrowLeft, size: 20),
-              tooltip: 'Back to the list',
+              tooltip: backTooltip,
               onPressed: onClose,
             ),
           Flexible(
@@ -70,9 +74,8 @@ class DetailHeader extends StatelessWidget {
               title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           if (badge != null) ...[const SizedBox(width: 12), badge!],

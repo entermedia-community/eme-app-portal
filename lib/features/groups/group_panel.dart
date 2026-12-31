@@ -9,7 +9,7 @@ import '../../providers/groups_provider.dart';
 import '../../widgets/list_detail_layout.dart';
 import '../../widgets/states.dart';
 import 'add_members_dialog.dart';
-import 'group_form_page.dart' show groupPath;
+import 'group_form_page.dart' show groupDetailsPath, groupPath;
 import 'group_logo.dart';
 
 /// One group: its details and its members.
@@ -20,13 +20,17 @@ class GroupPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    void close() => context.go('/groups');
+    void close() => context.go(groupPath(groupId));
     final groups = ref.watch(groupsProvider);
     final group = groups.value?.where((g) => g.id == groupId).firstOrNull;
     if (group == null) {
       return Column(
         children: [
-          DetailHeader(title: 'Group', onClose: close),
+          DetailHeader(
+            title: 'Group',
+            backTooltip: 'Back to the chat',
+            onClose: close,
+          ),
           const Divider(),
           Expanded(
             child: groups.isLoading
@@ -53,7 +57,11 @@ class GroupPanel extends ConsumerWidget {
         ref.read(groupsProvider.notifier).canEditAllMembers;
     return Column(
       children: [
-        DetailHeader(title: group.name, onClose: close),
+        DetailHeader(
+          title: group.name,
+          backTooltip: 'Back to the chat',
+          onClose: close,
+        ),
         const Divider(),
         Expanded(
           child: ListView(
@@ -64,7 +72,8 @@ class GroupPanel extends ConsumerWidget {
                   LogoImage.of(group, size: 72),
                   const Spacer(),
                   OutlinedButton.icon(
-                    onPressed: () => context.go('${groupPath(groupId)}/edit'),
+                    onPressed: () =>
+                        context.go('${groupDetailsPath(groupId)}/edit'),
                     icon: const Icon(Ph.pencilSimple, size: 18),
                     label: const Text('Edit'),
                   ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:eme_app_portal/app.dart';
 import 'package:eme_app_portal/models/deploy_result.dart';
 import 'package:eme_app_portal/providers/portal_provider.dart';
@@ -359,6 +361,32 @@ class FakeMediadb extends MediadbService {
         },
   ];
 
+  /// The stored messages of group g1, oldest first, as `message.json` has them.
+  late final List<Map<String, dynamic>> chatRows = [
+    if (!empty) ...[
+      chatRow('m1', 'grace', 'Morning all'),
+      chatRow('m2', 'ada', 'Hi Grace'),
+      chatRow('m3', 'visitor', 'From a visitor', channel: 'other'),
+      chatRow('m4', 'agent', 'internal note', type: 'system'),
+    ],
+  ];
+
+  static Map<String, dynamic> chatRow(
+    String id,
+    String user,
+    String message, {
+    String channel = 'chat-g1',
+    String type = 'message',
+    int minute = 0,
+  }) => {
+    'id': id,
+    'user': _ref(user, user),
+    'message': message,
+    'channel': channel,
+    'messagetype': _ref(type, type),
+    'date': '2026-03-04T10:${'$minute'.padLeft(2, '0')}:0${id.length}.000Z',
+  };
+
   static Map<String, dynamic> _member(String user) => {
     'id': 'm-$user',
     'userid': user,
@@ -393,6 +421,22 @@ class FakeMediadb extends MediadbService {
                 ...g,
                 'team': [...g['team'] as List],
               },
+          ],
+        };
+      case 'connectchat':
+        return {'channel': 'chat-${params['collectionid']}'};
+      case 'viewmessages':
+        // As the server: newest first, of every channel of the group.
+        final size = int.parse(params['hitsperpage']!);
+        final all = chatRows.reversed.toList();
+        return {
+          'response': {'status': 'ok', 'pages': (all.length / size).ceil()},
+          'results': all
+              .skip((int.parse(params['page']!) - 1) * size)
+              .take(size)
+              .toList(),
+          'users': [
+            {'userid': 'omar', 'firstName': 'Omar', 'lastName': 'Diaz'},
           ],
         };
       case 'create':
@@ -443,11 +487,95 @@ class FakeMediadb extends MediadbService {
   }
 }
 
+/// A chat socket that is up at once. [receive] is a message from the server.
+class FakeChatSocket implements ChatSocketService {
+  final _messages = StreamController<ChatMessage>.broadcast();
+  final _states = StreamController<SocketConnectionState>.broadcast();
+
+  @override
+  SocketConnectionState connectionState = SocketConnectionState.disconnected;
+  @override
+  String currentChannelId = '';
+
+  /// Sends back what the user sends, as the server does.
+  bool echo = true;
+  final sent = <Map<String, dynamic>>[];
+  final links = <(String link, String channel, Map<String, dynamic>? data)>[];
+
+  void setState(SocketConnectionState value) {
+    connectionState = value;
+    _states.add(value);
+  }
+
+  void receive(Map<String, dynamic> json) =>
+      _messages.add(ChatMessage.fromJson(json));
+
+  @override
+  Stream<ChatMessage> get messageStream => _messages.stream;
+  @override
+  Stream<SocketConnectionState> get connectionStream => _states.stream;
+  @override
+  bool get isConnected => connectionState == SocketConnectionState.connected;
+
+  @override
+  Future<void> connect({
+    required String channel,
+    String? channelType,
+    String? userId,
+    String? token,
+    String? baseUrl,
+    String? catalogId,
+  }) async {
+    currentChannelId = channel;
+    setState(SocketConnectionState.connected);
+  }
+
+  @override
+  void disconnect({bool reconnect = false}) =>
+      setState(SocketConnectionState.disconnected);
+
+  @override
+  void sendMessage({
+    required String message,
+    required String user,
+    required String channel,
+    String replyToId = '',
+    String command = 'messagereceived',
+    String functionName = '',
+    String nextFunctionName = '',
+    String messageType = 'message',
+    Map<String, dynamic>? extraData,
+  }) {
+    final data = {
+      'message': message,
+      'user': user,
+      'channel': channel,
+      'command': command,
+      'messagetype': messageType,
+      ...?extraData,
+    };
+    sent.add(data);
+    if (echo) receive({...data, 'messageid': 'sent-${sent.length}'});
+  }
+
+  @override
+  Future<void> postChatLink(
+    String link, {
+    required String channel,
+    Map<String, dynamic>? data,
+    String? baseUrl,
+  }) async => links.add((link, channel, data));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Future<ProviderContainer> pumpApp(
   WidgetTester tester, {
   EmUser? user,
   Size size = phone,
   MediadbService? mediadb,
+  FakeChatSocket? chatSocket,
   String? path,
   List<Override> overrides = const [],
 }) async {
@@ -461,6 +589,9 @@ Future<ProviderContainer> pumpApp(
         authServiceProvider.overrideWithValue(FakeAuthService(user: user)),
         mediadbServiceProvider.overrideWithValue(
           mediadb ?? FakeMediadb(empty: true),
+        ),
+        chatSocketServiceProvider.overrideWithValue(
+          chatSocket ?? FakeChatSocket(),
         ),
         ...overrides,
       ],

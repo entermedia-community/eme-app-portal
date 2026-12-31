@@ -10,7 +10,11 @@ import '../../widgets/record_form.dart';
 import '../../widgets/states.dart';
 import 'group_logo.dart';
 
+/// The group's chat.
 String groupPath(String id) => '/groups/${Uri.encodeComponent(id)}';
+
+/// The group's description and members.
+String groupDetailsPath(String id) => '${groupPath(id)}/details';
 
 /// Creates a group, or edits the one with [groupId].
 class GroupFormPage extends ConsumerWidget {
@@ -96,7 +100,7 @@ class _GroupFormState extends ConsumerState<_GroupForm> {
       saveLabel: group == null ? 'Create group' : 'Save changes',
       savedMessage: group == null ? 'Group created' : 'Group saved',
       onSave: _save,
-      onSaved: (id) => context.go(groupPath(id)),
+      onSaved: (id) => context.go(groupDetailsPath(id)),
       sections: [
         FormSection('Group', [
           TextFormField(
