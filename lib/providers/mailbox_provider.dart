@@ -49,6 +49,32 @@ typedef MailServers = ({
   String username,
 });
 
+/// The settings of the connected account. [servers] is null when the user did
+/// not have to know them.
+typedef MailAccount = ({String email, MailServers? servers});
+
+/// Null when no account is connected. Does not sign in to the mail server, so
+/// it also works when the password is no longer right.
+final mailAccountProvider = FutureProvider.autoDispose<MailAccount?>((
+  ref,
+) async {
+  final json = await ref.watch(mediadbServiceProvider).mailbox('account');
+  if (json['connected'] != true) return null;
+  final imap = '${json['imapserver'] ?? ''}';
+  return (
+    email: '${json['email'] ?? ''}',
+    servers: imap.isEmpty
+        ? null
+        : (
+            imap: imap,
+            imapStartTls: json['imapsecurity'] == 'starttls',
+            smtp: '${json['smtpserver'] ?? ''}',
+            smtpStartTls: json['smtpsecurity'] == 'starttls',
+            username: '${json['username'] ?? ''}',
+          ),
+  );
+}, retry: _noRetry);
+
 class InboxNotifier extends AsyncNotifier<Inbox> {
   @override
   Future<Inbox> build() async {
@@ -77,6 +103,8 @@ class InboxNotifier extends AsyncNotifier<Inbox> {
     return inbox;
   }
 
+  /// Connects an account, or changes the connected one; then an empty
+  /// [password] keeps the saved one.
   /// Without [servers], the server knows where the mail of this address is.
   Future<void> connect(
     String email,
@@ -99,6 +127,7 @@ class InboxNotifier extends AsyncNotifier<Inbox> {
             },
           },
         );
+    ref.invalidate(conversationProvider);
     ref.invalidateSelf();
   }
 

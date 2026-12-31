@@ -121,10 +121,17 @@ class ClientQuery {
     final lower = q.toLowerCase();
     return {
       'orqueries': [
-        for (final field in const ['name', 'email', 'longcaption'])
+        // On names, contains misses words that start with a capital; startswith
+        // finds the start of any word.
+        for (final (field, operation) in const [
+          ('name', 'startswith'),
+          ('name', 'contains'),
+          ('email', 'contains'),
+          ('longcaption', 'contains'),
+        ])
           {
             'terms': [
-              {'field': field, 'operation': 'contains', 'value': lower},
+              {'field': field, 'operation': operation, 'value': lower},
             ],
           },
       ],

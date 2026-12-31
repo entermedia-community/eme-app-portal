@@ -72,6 +72,11 @@ class MailboxPage extends ConsumerWidget {
               itemBuilder: (_) => [
                 PopupMenuItem(
                   enabled: inbox.hasError || email.isNotEmpty,
+                  onTap: () => context.go('/mailbox/account'),
+                  child: const Text('Edit account'),
+                ),
+                PopupMenuItem(
+                  enabled: inbox.hasError || email.isNotEmpty,
                   onTap: () => _disconnect(
                     context,
                     ref,

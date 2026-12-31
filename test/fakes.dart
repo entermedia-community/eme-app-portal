@@ -168,6 +168,7 @@ class FakeMediadb extends MediadbService {
       return switch (term['operation']) {
         'exact' => value == term['value'],
         'contains' => value.toLowerCase().contains('${term['value']}'),
+        'startswith' => ' ${value.toLowerCase()}'.contains(' ${term['value']}'),
         _ => true,
       };
     }
@@ -208,6 +209,7 @@ class FakeMediadb extends MediadbService {
   /// The mail account: signed in to or not, and an error for every call.
   bool mailConnected = false;
   String? mailError;
+  Map<String, dynamic> mailAccount = {'email': 'ada@example.com'};
   final mailCalls = <(String action, Map<String, dynamic> data)>[];
   late final List<Map<String, dynamic>> mails = [
     for (final (id, contact, subject, unread) in const [
@@ -245,6 +247,8 @@ class FakeMediadb extends MediadbService {
         mailConnected = true;
       case 'disconnect':
         mailConnected = false;
+      case 'account':
+        return {'connected': mailConnected, if (mailConnected) ...mailAccount};
       case 'inbox':
         if (!mailConnected || empty) return {'connected': mailConnected};
         final unread = <String, int>{};

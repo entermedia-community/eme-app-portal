@@ -68,7 +68,8 @@ class MediadbService {
       final body = <String, dynamic>{
         'page': '$page',
         'hitsperpage': '$hitsPerPage',
-        'query': query,
+        // The server reads orqueries beside, not in, the query.
+        if (query.containsKey('orqueries')) ...query else 'query': query,
         '$searchtype''sortby': ?sortBy,
       };
       final data = await _send(() async {

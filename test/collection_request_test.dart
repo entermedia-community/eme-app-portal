@@ -41,7 +41,7 @@ class _Wire implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-/// How group requests look to the server, which reads `field` and
+/// How search and group requests look to the server, which reads `field` and
 /// `<field>.value` parameters.
 void main() {
   late _Wire wire;
@@ -86,6 +86,29 @@ void main() {
     expect(wire.body, contains('name="field"\r\n\r\nname'));
     expect(wire.body, contains('name="name.value"\r\n\r\nDesign'));
     expect(wire.body, contains('name="assetportrait"; filename="a.png"'));
+  });
+
+  test('a search sends orqueries beside the query', () async {
+    const terms = {
+      'terms': [
+        {'field': 'name', 'operation': 'startswith', 'value': 'a'},
+      ],
+    };
+    await service.searchQuery(
+      'emecontact',
+      query: {
+        'orqueries': [terms],
+      },
+      sortBy: 'nameUp',
+    );
+    var sent = jsonDecode(wire.body) as Map;
+    expect(sent['orqueries'], [terms]);
+    expect(sent.containsKey('query'), isFalse);
+    expect(sent['emecontactsortby'], 'nameUp');
+
+    await service.searchQuery('emecontact', query: terms);
+    sent = jsonDecode(wire.body) as Map;
+    expect(sent['query'], terms);
   });
 
   test("the server's own error is shown", () async {

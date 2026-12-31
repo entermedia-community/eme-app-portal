@@ -9,6 +9,7 @@ import 'features/customers/customers_page.dart';
 import 'features/dashboard/dashboard_page.dart';
 import 'features/groups/group_form_page.dart';
 import 'features/groups/groups_page.dart';
+import 'features/mailbox/connect_mail_form.dart';
 import 'features/mailbox/mailbox_page.dart';
 import 'features/servers/app_form_page.dart';
 import 'features/servers/server_form_page.dart';
@@ -172,6 +173,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/mailbox',
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: MailboxPage()),
+            routes: [form('account', (_) => const EditMailAccountPage())],
           ),
           GoRoute(
             path: '/mailbox/:contactId',

@@ -237,6 +237,71 @@ void main() {
     expect(mediadb.mailCalls.length, calls);
   });
 
+  testWidgets('the account is edited, also when its mail cannot be loaded', (
+    tester,
+  ) async {
+    final mediadb = FakeMediadb()
+      ..mailConnected = true
+      ..mailError = 'Wrong password'
+      ..mailAccount = {
+        'email': 'ada@example.com',
+        'username': 'ada1',
+        'imapserver': 'imap.a.com',
+        'imapsecurity': 'ssl',
+        'smtpserver': 'smtp.a.com',
+        'smtpsecurity': 'starttls',
+      };
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+      path: '/mailbox',
+    );
+    mediadb.mailError = null;
+    await tester.tap(find.byTooltip('Mail account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit account'));
+    await tester.pumpAndSettle();
+    expect(location(container), '/mailbox/account');
+    expect(find.text('imap.a.com'), findsOneWidget);
+    expect(find.text('STARTTLS (port 587)'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'User name'), 'ada2');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+
+    Future<void> save() async {
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+    }
+
+    mediadb.mailError = 'Refused';
+    await save();
+    expect(find.text('Refused'), findsOneWidget);
+    expect(find.text('ada2'), findsOneWidget);
+
+    mediadb.mailError = null;
+    await save();
+    expect(mediadb.mailCalls.lastWhere((c) => c.$1 == 'connect').$2, {
+      'email': 'ada@example.com',
+      'password': '',
+      'imapserver': 'imap.a.com',
+      'imapsecurity': 'ssl',
+      'smtpserver': 'smtp.a.com',
+      'smtpsecurity': 'starttls',
+      'username': 'ada2',
+    });
+    expect(find.text('Mail account saved'), findsOneWidget);
+    expect(find.byType(ConnectMailForm), findsNothing);
+    expect(location(container), '/mailbox');
+    expect(inSidebar('Alder Group'), findsOneWidget);
+  });
+
   testWidgets('disconnecting asks first', (tester) async {
     final mediadb = FakeMediadb()..mailConnected = true;
     await pumpApp(
