@@ -105,6 +105,28 @@ void main() {
     expect(location(container), '/mailbox');
   });
 
+  testWidgets('the sidebar loads the mail again', (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+    );
+    int loads() => mediadb.mailCalls.where((c) => c.$1 == 'inbox').length;
+    final before = loads();
+    final page = location(container);
+    final button = find.byTooltip('Refresh mailbox');
+    expect(
+      tester.getCenter(button).dx,
+      greaterThan(tester.getTopRight(inSidebar('Mailbox')).dx),
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(loads(), before + 1);
+    expect(location(container), page);
+  });
+
   testWidgets('the sidebar shows where you are', (tester) async {
     await pumpApp(
       tester,

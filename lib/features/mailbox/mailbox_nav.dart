@@ -26,7 +26,8 @@ class UnreadMailBadge extends ConsumerWidget {
 }
 
 /// The Mailbox part of the sidebar: a scrolling list of the contacts with an
-/// email address, recent mail first. Its title opens the mailbox page.
+/// email address, recent mail first. Its title opens the mailbox page, and
+/// the button beside it loads the mail again.
 class MailboxNav extends ConsumerWidget {
   const MailboxNav({super.key, required this.location});
 
@@ -45,6 +46,7 @@ class MailboxNav extends ConsumerWidget {
     };
     final contacts = ref.watch(mailContactsProvider);
     final loading = ref.watch(allClientsProvider).isLoading;
+    final refreshing = inbox.isLoading || loading;
     return CustomScrollView(
       slivers: [
         PinnedHeaderSliver(
@@ -55,25 +57,49 @@ class MailboxNav extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(
-                    header: true,
-                    button: true,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => context.go('/mailbox'),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          'Mailbox',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          button: true,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => context.go('/mailbox'),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              child: Text(
+                                'Mailbox',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                      IconButton(
+                        onPressed: refreshing
+                            ? null
+                            : () {
+                                ref.invalidate(inboxProvider);
+                                ref.invalidate(allClientsProvider);
+                              },
+                        icon: refreshing
+                            ? const SizedBox.square(
+                                dimension: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Ph.arrowClockwise, size: 16),
+                        tooltip: 'Refresh mailbox',
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
                   ),
                   if (problem case (final icon, final label))
                     NavTile(
