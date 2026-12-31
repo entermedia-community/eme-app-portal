@@ -3,6 +3,13 @@ const _months = [
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
+/// `820 B`, `12 KB` or `3.4 MB`.
+String formatBytes(int bytes) => bytes < 1024
+    ? '$bytes B'
+    : bytes < 1024 * 1024
+    ? '${(bytes / 1024).round()} KB'
+    : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+
 /// `14:05`, in local time.
 String formatTime(DateTime date) {
   final local = date.toLocal();

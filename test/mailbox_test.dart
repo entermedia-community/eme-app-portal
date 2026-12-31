@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:eme_app_portal/core/picked_file.dart';
+import 'package:eme_app_portal/features/mailbox/compose_page.dart';
 import 'package:eme_app_portal/features/mailbox/connect_mail_form.dart';
 import 'package:eme_app_portal/features/mailbox/mailbox_nav.dart';
 import 'package:eme_app_portal/features/mailbox/message_view.dart';
@@ -380,6 +384,76 @@ void main() {
       find.text('It could not be saved in your sent mail'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('cc and attachments are chosen, removed and sent', (
+    tester,
+  ) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    var picked = <PickedFile>[];
+    PickedFile file(String name, int size) => PickedFile(
+      name: name,
+      size: size,
+      read: () async => Uint8List.fromList([1, 2, 3]),
+    );
+    await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+      path: '/mailbox/compose',
+      overrides: [filePickerProvider.overrideWithValue(() async => picked)],
+    );
+    Finder field(String label) => find.widgetWithText(TextFormField, label);
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> cc(String text, String option) async {
+      await tester.enterText(field('Cc'), text);
+      await tester.pumpAndSettle();
+      await tap(find.text(option));
+    }
+
+    await tester.enterText(field('To'), 'office@dune.example.com');
+    await cc('alder', 'Alder Group <office@alder.example.com>');
+    // Ready for the next one, without a list in the way.
+    expect(find.text('Cedar Works <office@cedar.example.com>'), findsNothing);
+    await cc('bright', 'Bright Harbor <office@bright.example.com>');
+    expect(find.byType(InputChip), findsNWidgets(2));
+    await tap(find.byTooltip('Remove Alder Group <office@alder.example.com>'));
+    expect(find.byType(InputChip), findsOneWidget);
+
+    await tester.enterText(field('Cc'), 'stranger@example.com');
+    await tester.enterText(field('Message'), 'See attached');
+    await tap(find.text('Send'));
+    expect(find.text('Choose a contact with an email address'), findsOneWidget);
+    // A typed address counts, and the recipient does not get it twice.
+    await tester.enterText(field('Cc'), 'office@cedar.example.com');
+    await tester.pumpAndSettle();
+
+    picked = [file('film.mov', 16 * 1024 * 1024)];
+    await tap(find.text('Attach files'));
+    expect(find.textContaining('Attachments can be 15.0 MB'), findsOneWidget);
+    picked = [file('quote.pdf', 3), file('old.pdf', 3)];
+    await tap(find.text('Attach files'));
+    expect(find.text('quote.pdf (3 B)'), findsOneWidget);
+    await tap(find.byTooltip('Remove old.pdf'));
+
+    await tap(find.text('Send'));
+    expect(mediadb.mailCalls.lastWhere((c) => c.$1 == 'send').$2, {
+      'to': 'office@dune.example.com',
+      'subject': '',
+      'text': 'See attached',
+      'cc': ['office@bright.example.com', 'office@cedar.example.com'],
+      'attachments': [
+        {'name': 'quote.pdf', 'content': 'AQID'},
+      ],
+    });
+    expect(find.text('Email sent'), findsOneWidget);
   });
 
   testWidgets('disconnecting asks first', (tester) async {

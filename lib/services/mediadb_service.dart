@@ -167,6 +167,7 @@ class MediadbService {
     String action, {
     Map<String, String> query = const {},
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 90),
   }) async {
     final data = await _send(() async {
       final response = await _dio.request(
@@ -177,7 +178,8 @@ class MediadbService {
           method: body == null ? 'GET' : 'POST',
           headers: await _headers(),
           contentType: body == null ? null : Headers.jsonContentType,
-          receiveTimeout: const Duration(seconds: 90),
+          sendTimeout: body == null ? null : const Duration(minutes: 5),
+          receiveTimeout: timeout,
         ),
       );
       return response.data;

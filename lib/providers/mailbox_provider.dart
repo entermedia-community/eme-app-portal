@@ -77,6 +77,9 @@ final mailAccountProvider = FutureProvider.autoDispose<MailAccount?>((
   );
 }, retry: _noRetry);
 
+/// A file to send.
+typedef MailAttachment = ({String name, Uint8List bytes});
+
 class InboxNotifier extends AsyncNotifier<Inbox> {
   @override
   Future<Inbox> build() async {
@@ -148,16 +151,33 @@ class InboxNotifier extends AsyncNotifier<Inbox> {
     return json['savedtosent'] != false;
   }
 
-  /// Sends a new email to the address of a contact. False when it was sent but
-  /// not saved in the sent folder.
+  /// Sends a new email; [to] and [cc] are addresses of contacts. False when it
+  /// was sent but not saved in the sent folder.
   Future<bool> send({
     required String to,
     required String subject,
     required String text,
+    List<String> cc = const [],
+    List<MailAttachment> attachments = const [],
   }) async {
     final json = await ref
         .read(mediadbServiceProvider)
-        .mailbox('send', body: {'to': to, 'subject': subject, 'text': text});
+        .mailbox(
+          'send',
+          body: {
+            'to': to,
+            'subject': subject,
+            'text': text,
+            if (cc.isNotEmpty) 'cc': cc,
+            if (attachments.isNotEmpty)
+              'attachments': [
+                for (final file in attachments)
+                  {'name': file.name, 'content': base64Encode(file.bytes)},
+              ],
+          },
+          // Giving up on a mail that is still being sent gets it sent twice.
+          timeout: const Duration(minutes: 5),
+        );
     ref.invalidate(conversationProvider);
     return json['savedtosent'] != false;
   }

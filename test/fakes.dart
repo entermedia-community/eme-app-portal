@@ -240,6 +240,7 @@ class FakeMediadb extends MediadbService {
     String action, {
     Map<String, String> query = const {},
     Map<String, dynamic>? body,
+    Duration timeout = Duration.zero,
   }) async {
     mailCalls.add((action, {...query, ...?body}));
     if (mailError != null) throw MediadbException(mailError!);
