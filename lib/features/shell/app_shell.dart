@@ -23,6 +23,9 @@ const _sections = [
 /// destination where there is only room for icons.
 const _mailbox = ('/mailbox', 'Mailbox', Ph.envelope, PhFill.envelope);
 
+/// Of the sidebar, or the bar at the bottom of small screens.
+const navigationKey = ValueKey('navigation');
+
 /// Frame around every signed-in page: navigation and account menu.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.location, required this.child});
@@ -50,11 +53,28 @@ class AppShell extends StatelessWidget {
 
   Widget _frame(BuildContext context) {
     final extended = isWideLayout(context);
-    final sections = [..._sections, if (!extended) _mailbox];
-    final index = sections.indexWhere((s) => location.startsWith(s.$1));
-    void open(int i) => context.go(sections[i].$1);
-    Widget iconOf(String path, IconData icon) =>
-        path == _mailbox.$1 ? UnreadMailBadge(child: Icon(icon)) : Icon(icon);
+    final scheme = Theme.of(context).colorScheme;
+    final buttons = [
+      for (final (path, label, icon, fill) in [
+        ..._sections,
+        if (!extended) _mailbox,
+      ])
+        if (location.startsWith(path) case final selected)
+          extended
+              ? NavTile(
+                  icon: selected ? fill : icon,
+                  label: label,
+                  selected: selected,
+                  onTap: () => context.go(path),
+                )
+              : _NavButton(
+                  icon: selected ? fill : icon,
+                  label: label,
+                  selected: selected,
+                  unreadMail: path == _mailbox.$1,
+                  onTap: () => context.go(path),
+                ),
+    ];
 
     if (MediaQuery.sizeOf(context).width < 720) {
       return Scaffold(
@@ -63,17 +83,24 @@ class AppShell extends StatelessWidget {
           actions: const [_AccountMenu(), SizedBox(width: 8)],
         ),
         body: child,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: index < 0 ? 0 : index,
-          onDestinationSelected: open,
-          destinations: [
-            for (final (path, label, icon, fill) in sections)
-              NavigationDestination(
-                icon: iconOf(path, icon),
-                selectedIcon: iconOf(path, fill),
-                label: label,
+        bottomNavigationBar: Material(
+          key: navigationKey,
+          color: scheme.surfaceContainer,
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: _navigationBarHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final button in buttons) Expanded(child: button),
+                  ],
+                ),
               ),
-          ],
+            ),
+          ),
         ),
       );
     }
@@ -81,46 +108,46 @@ class AppShell extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            NavigationRail(
-              extended: extended,
-              minExtendedWidth: _sidebarWidth,
-              backgroundColor: Theme.of(context)
-                  .colorScheme
-                  .surfaceContainerLow,
-              labelType: extended
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              selectedIndex: index < 0 ? null : index,
-              onDestinationSelected: open,
-              leading: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: BrandLogo(height: 20),
-              ),
-              trailing: Expanded(
+            Material(
+              key: navigationKey,
+              color: scheme.surfaceContainerLow,
+              child: SizedBox(
+                width: extended ? _sidebarWidth : _railWidth,
                 child: Column(
                   children: [
-                    Expanded(
-                      child: extended
-                          ? SizedBox(
-                              width: _sidebarWidth,
-                              child: MailboxNav(location: location),
-                            )
-                          : const SizedBox.shrink(),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 16,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: BrandLogo(height: 20),
+                      ),
                     ),
+                    if (extended) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Column(children: buttons),
+                      ),
+                      Expanded(child: MailboxNav(location: location)),
+                    ] else
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          children: [
+                            for (final button in buttons)
+                              SizedBox(height: 64, child: button),
+                          ],
+                        ),
+                      ),
                     _AccountMenu(showName: extended),
                     const SizedBox(height: 12),
                   ],
                 ),
               ),
-              destinations: [
-                for (final (path, label, icon, fill) in sections)
-                  NavigationRailDestination(
-                    icon: iconOf(path, icon),
-                    selectedIcon: iconOf(path, fill),
-                    label: Text(label),
-                  ),
-              ],
             ),
             const VerticalDivider(),
             Expanded(child: child),
@@ -131,9 +158,75 @@ class AppShell extends StatelessWidget {
   }
 }
 
-const _sidebarWidth = 208.0;
+/// A section where there is only room for an icon above its name. All of it is
+/// filled when it is the open one.
+class _NavButton extends StatelessWidget {
+  const _NavButton({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.unreadMail,
+    required this.onTap,
+  });
 
-/// Material's own size, which the minimized draft stays clear of.
+  final IconData icon;
+  final String label;
+  final bool selected;
+
+  /// Shows the number of unread emails.
+  final bool unreadMail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = selected
+        ? scheme.onSecondaryContainer
+        : scheme.onSurfaceVariant;
+    final image = Icon(icon, size: 24, color: color);
+    return Padding(
+      padding: const EdgeInsets.all(2),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: Material(
+          color: selected ? scheme.secondaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                unreadMail ? UnreadMailBadge(child: image) : image,
+                const SizedBox(height: 4),
+                // As much as fits in the fixed height.
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: color,
+                      fontWeight: selected ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const _sidebarWidth = 208.0;
+const _railWidth = 88.0;
+
+/// The minimized draft stays clear of it.
 const _navigationBarHeight = 80.0;
 
 const _themes = [

@@ -76,7 +76,7 @@ class MailboxNav extends ConsumerWidget {
                     ),
                   ),
                   if (problem case (final icon, final label))
-                    _NavTile(
+                    NavTile(
                       icon: icon,
                       label: label,
                       selected: location == '/mailbox',
@@ -104,7 +104,7 @@ class MailboxNav extends ConsumerWidget {
             itemBuilder: (context, i) {
               final contact = contacts[i];
               final path = mailContactPath(contact.id);
-              return _NavTile(
+              return NavTile(
                 icon: Ph.user,
                 label: contact.name,
                 count: contact.unread,
@@ -119,8 +119,10 @@ class MailboxNav extends ConsumerWidget {
   }
 }
 
-class _NavTile extends StatelessWidget {
-  const _NavTile({
+/// A row of the sidebar, filled when it is the open page.
+class NavTile extends StatelessWidget {
+  const NavTile({
+    super.key,
     required this.icon,
     required this.label,
     required this.selected,
@@ -135,20 +137,24 @@ class _NavTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    type: MaterialType.transparency,
-    child: ListTile(
-      dense: true,
-      selected: selected,
-      selectedTileColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      shape: const StadiumBorder(),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-      horizontalTitleGap: 12,
-      minLeadingWidth: 20,
-      leading: Icon(icon, size: 18),
-      title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: count == 0 ? null : Badge.count(count: count),
-      onTap: onTap,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        dense: true,
+        selected: selected,
+        selectedColor: scheme.onSecondaryContainer,
+        selectedTileColor: scheme.secondaryContainer,
+        shape: const StadiumBorder(),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        horizontalTitleGap: 12,
+        minLeadingWidth: 20,
+        leading: Icon(icon, size: 18),
+        title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: count == 0 ? null : Badge.count(count: count),
+        onTap: onTap,
+      ),
+    );
+  }
 }

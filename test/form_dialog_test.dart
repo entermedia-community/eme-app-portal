@@ -1,3 +1,4 @@
+import 'package:eme_app_portal/features/shell/app_shell.dart';
 import 'package:eme_app_portal/router.dart';
 import 'package:eme_app_portal/widgets/form_dialog.dart';
 import 'package:flutter/services.dart';
@@ -24,7 +25,7 @@ void main() {
       final size = tester.getSize(frame);
       expect(size.width, 640);
       expect(size.height, lessThanOrEqualTo(desktop.height - 48));
-      expect(find.byType(NavigationRail), findsOneWidget); // still behind it
+      expect(find.byKey(navigationKey), findsOneWidget); // still behind it
 
       // What was typed survives a resize.
       await tester.enterText(find.byType(TextFormField).first, 'Typed');

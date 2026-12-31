@@ -66,13 +66,48 @@ void main() {
     await pumpApp(tester, user: ada);
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byKey(navigationKey),
         matching: find.text('Servers'),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.byType(ServersPage), findsOneWidget);
   });
+
+  for (final (size, minWidth, minHeight) in const [
+    (Size(360, 640), 60.0, 56.0), // bottom bar
+    (Size(800, 700), 70.0, 56.0), // icons with names
+    (desktop, 180.0, 40.0), // sidebar
+  ]) {
+    testWidgets('the open section is filled as a whole at ${size.width}', (
+      tester,
+    ) async {
+      await pumpApp(tester, user: ada, size: size, path: '/servers');
+      Finder inMenu(Finder finder) =>
+          find.descendant(of: find.byKey(navigationKey), matching: finder);
+      final color = Theme.of(tester.element(inMenu(find.text('Servers'))))
+          .colorScheme
+          .secondaryContainer;
+      final filled = inMenu(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Material && w.color == color ||
+              w is ListTile && w.selected && w.selectedTileColor == color,
+        ),
+      );
+      final box = tester.getRect(filled);
+      expect(box.width, greaterThan(minWidth));
+      expect(box.height, greaterThanOrEqualTo(minHeight));
+      expect(
+        box.contains(tester.getCenter(inMenu(find.text('Servers')))),
+        isTrue,
+      );
+      expect(
+        box.contains(tester.getCenter(inMenu(find.byIcon(PhFill.database)))),
+        isTrue,
+      );
+    });
+  }
 
   testWidgets('the account menu shows the user and signs out', (tester) async {
     await pumpApp(tester, user: ada);
@@ -105,18 +140,14 @@ void main() {
   testWidgets('signing out closes an open form and shows the login', (
     tester,
   ) async {
-    final container = await pumpApp(
-      tester,
-      user: ada,
-      size: desktop,
-    );
+    final container = await pumpApp(tester, user: ada, size: desktop);
     await tester.tap(find.byIcon(Ph.database));
     await tester.pumpAndSettle();
     await tester.tap(find.text('New server'));
     await tester.pumpAndSettle();
     expect(find.byType(ServerFormPage), findsOneWidget);
     // The form covers the navigation, as a full page.
-    expect(find.byType(NavigationRail).hitTestable(), findsNothing);
+    expect(find.byKey(navigationKey).hitTestable(), findsNothing);
 
     // Unsaved input does not hold up signing out.
     await tester.enterText(find.byType(TextFormField).first, 'Draft');

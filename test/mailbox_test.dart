@@ -6,6 +6,7 @@ import 'package:eme_app_portal/features/mailbox/compose_window.dart';
 import 'package:eme_app_portal/features/mailbox/connect_mail_form.dart';
 import 'package:eme_app_portal/features/mailbox/mailbox_nav.dart';
 import 'package:eme_app_portal/features/mailbox/message_view.dart';
+import 'package:eme_app_portal/features/shell/app_shell.dart';
 import 'package:eme_app_portal/providers/compose_provider.dart';
 import 'package:eme_app_portal/router.dart';
 import 'package:eme_app_portal/services/mediadb_service.dart';
@@ -119,10 +120,16 @@ void main() {
     expect(tile('Cedar Works').selected, isFalse);
     expect(inSidebar('Recent mail'), findsNothing);
     expect(inSidebar('No contacts with an email address'), findsNothing);
-    expect(
-      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
-      isNull,
-    );
+    for (final section in ['Dashboard', 'Servers', 'Contacts', 'Groups']) {
+      final row = find.ancestor(
+        of: find.descendant(
+          of: find.byKey(navigationKey),
+          matching: find.text(section),
+        ),
+        matching: find.byType(ListTile),
+      );
+      expect(tester.widget<ListTile>(row).selected, isFalse);
+    }
   });
 
   testWidgets('phone: list, email, reply', (tester) async {
@@ -130,7 +137,7 @@ void main() {
     await pumpApp(tester, user: ada, mediadb: mediadb);
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byKey(navigationKey),
         matching: find.text('Mailbox'),
       ),
     );
@@ -487,12 +494,12 @@ void main() {
     // Above the navigation, which still works.
     expect(
       tester.getRect(window).bottom,
-      lessThanOrEqualTo(tester.getTopLeft(find.byType(NavigationBar)).dy),
+      lessThanOrEqualTo(tester.getTopLeft(find.byKey(navigationKey)).dy),
     );
     await press(
       tester,
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byKey(navigationKey),
         matching: find.text('Contacts'),
       ),
     );
