@@ -63,16 +63,17 @@ class CustomersDataNotifier extends AsyncNotifier<CustomersData> {
 
   /// Assigns (or clears, when [professionalId] is null) the
   /// emeaiprofessional field on one client, then refreshes the lists.
-  Future<void> assignProfessional(
-    String clientId,
-    String? professionalId,
-  ) async {
-    final service = ref.read(mediadbServiceProvider);
-    await service.put('emecontact', clientId, {
-      'emeaiprofessional': professionalId == null
-          ? null
-          : {'id': professionalId},
-    });
+  Future<void> assignProfessional(String clientId, String? professionalId) =>
+      updateContact(clientId, {
+        'emeaiprofessional': professionalId == null
+            ? null
+            : {'id': professionalId},
+      });
+
+  /// Saves the given fields of a contact, then refreshes the lists. The server
+  /// merges: a field that is left out keeps its value.
+  Future<void> updateContact(String clientId, Map<String, dynamic> data) async {
+    await ref.read(mediadbServiceProvider).put('emecontact', clientId, data);
     ref.invalidate(clientSearchProvider);
     ref.invalidate(clientProvider(clientId));
     ref.invalidate(allClientsProvider);

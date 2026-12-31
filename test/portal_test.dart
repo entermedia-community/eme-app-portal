@@ -8,6 +8,7 @@ import 'package:eme_app_portal/providers/portal_provider.dart';
 import 'package:eme_app_portal/router.dart';
 import 'package:eme_app_portal/theme/app_theme.dart';
 import 'package:eme_app_portal/widgets/app_table.dart';
+import 'package:eme_app_portal/widgets/ref_picker.dart';
 import 'package:eme_app_portal/widgets/status_badge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -226,6 +227,92 @@ void main() {
       });
     });
 
+    testWidgets('an edited contact is saved and shown', (tester) async {
+      final mediadb = FakeMediadb();
+      final container = await pumpApp(
+        tester,
+        user: ada,
+        size: desktop,
+        mediadb: mediadb,
+        path: '/customers/c1',
+      );
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(routerProvider).state.uri.toString(),
+        '/customers/c1/edit',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Name'),
+        'Alder Partners',
+      );
+      await tester.enterText(find.widgetWithText(TextFormField, 'Phone'), '');
+      await tester.tap(find.text('Dana Reyes').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lee Park').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(mediadb.puts.single.$1, 'emecontact');
+      expect(mediadb.puts.single.$2, 'c1');
+      expect(mediadb.puts.single.$3, {
+        'name': 'Alder Partners',
+        'email': 'office@alder.example.com',
+        'phonenumber': '',
+        'longcaption': 'Asked about moving their archive.',
+        'emeaiprofessional': {'id': 'lee'},
+      });
+      expect(find.text('Contact saved'), findsOneWidget);
+      expect(find.text('Save changes'), findsNothing);
+      expect(find.text('Alder Partners'), findsNWidgets(2));
+      // The picker in the panel follows.
+      expect(
+        tester
+            .widget<RefPicker>(
+              find.descendant(
+                of: find.byType(ClientPanel),
+                matching: find.byType(RefPicker),
+              ),
+            )
+            .selected
+            ?.id,
+        'lee',
+      );
+    });
+
+    testWidgets('an edit keeps the AiProfessional and an odd imported email', (
+      tester,
+    ) async {
+      final mediadb = FakeMediadb();
+      mediadb.tables['emecontact']![0]['email'] = 'a@example.com; b';
+      await pumpApp(
+        tester,
+        user: ada,
+        size: desktop,
+        mediadb: mediadb,
+        path: '/customers/c1/edit',
+      );
+      await tester.enterText(find.widgetWithText(TextFormField, 'Note'), 'Hi');
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(mediadb.puts.single.$3, {
+        'name': 'Alder Group',
+        'email': 'a@example.com; b',
+        'phonenumber': '+1 555 0100',
+        'longcaption': 'Hi',
+      });
+    });
+
+    testWidgets('editing an unknown contact says so', (tester) async {
+      await pumpApp(
+        tester,
+        user: ada,
+        mediadb: FakeMediadb(),
+        path: '/customers/nope/edit',
+      );
+      expect(find.text('This contact does not exist'), findsOneWidget);
+    });
+
     testWidgets('logging an activity adds it to the list', (tester) async {
       final mediadb = FakeMediadb();
       await pumpApp(
@@ -394,6 +481,7 @@ void main() {
       '/customers',
       '/customers/new',
       '/customers/c1',
+      '/customers/c1/edit',
       '/customers/c1?tab=activity',
       '/groups',
       '/groups/new',

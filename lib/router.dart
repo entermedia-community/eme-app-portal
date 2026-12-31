@@ -148,6 +148,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                 showActivity: state.uri.queryParameters['tab'] == 'activity',
               ),
             ),
+            routes: [
+              form('edit', (ids) => ContactFormPage(contactId: ids['id'])),
+            ],
           ),
           GoRoute(
             path: '/groups',

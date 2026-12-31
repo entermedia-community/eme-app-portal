@@ -111,6 +111,16 @@ class _DetailsTabState extends ConsumerState<_DetailsTab>
   @override
   bool get wantKeepAlive => true;
 
+  @override
+  void didUpdateWidget(_DetailsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Changed in the edit form.
+    final professional = widget.client.aiProfessional;
+    if (professional != oldWidget.client.aiProfessional) {
+      _professional = professional;
+    }
+  }
+
   Future<void> _save() async {
     final messenger = ScaffoldMessenger.of(context);
     final professional = _professional;
@@ -144,6 +154,16 @@ class _DetailsTabState extends ConsumerState<_DetailsTab>
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () =>
+                context.go('/customers/${Uri.encodeComponent(client.id)}/edit'),
+            icon: const Icon(Ph.pencilSimple, size: 18),
+            label: const Text('Edit'),
+          ),
+        ),
+        const SizedBox(height: 20),
         professionals.when(
           loading: () => const LinearProgressIndicator(),
           error: (e, _) => ErrorState(
