@@ -386,6 +386,51 @@ void main() {
     );
   });
 
+  testWidgets("a contact's mail composes to that contact", (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+      path: '/mailbox/c4',
+    );
+    await tester.tap(find.byTooltip('Compose'));
+    await tester.pumpAndSettle();
+    expect(location(container), '/mailbox/c4/compose');
+    expect(find.text('Dune Records <office@dune.example.com>'), findsOneWidget);
+    // Filled in by the app, so nothing to discard.
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsNothing);
+    expect(location(container), '/mailbox/c4');
+
+    await tester.tap(find.byTooltip('Compose'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Subject'), 'Yo');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Message'), 'Hi');
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(mediadb.mailCalls.lastWhere((c) => c.$1 == 'send').$2, {
+      'to': 'office@dune.example.com',
+      'subject': 'Yo',
+      'text': 'Hi',
+    });
+    // Back at the contact, with the new email.
+    expect(location(container), '/mailbox/c4');
+    expect(find.text('Yo'), findsOneWidget);
+  });
+
+  testWidgets('the compose address of a contact fills in To', (tester) async {
+    await pumpApp(
+      tester,
+      user: ada,
+      mediadb: FakeMediadb()..mailConnected = true,
+      path: '/mailbox/c1/compose',
+    );
+    expect(find.text('Alder Group <office@alder.example.com>'), findsOneWidget);
+  });
+
   testWidgets('cc and attachments are chosen, removed and sent', (
     tester,
   ) async {

@@ -187,6 +187,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 contactId: state.pathParameters['contactId']!,
               ),
             ),
+            // Found before the message route below.
+            routes: [
+              form('compose', (ids) => ComposePage(contactId: ids['contactId'])),
+            ],
           ),
           GoRoute(
             path: '/mailbox/:contactId/:messageId',

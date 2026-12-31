@@ -9,6 +9,9 @@ import '../../providers/mailbox_provider.dart';
 String mailContactPath(String contactId) =>
     '/mailbox/${Uri.encodeComponent(contactId)}';
 
+String mailComposePath(String contactId) =>
+    '${mailContactPath(contactId)}/compose';
+
 String mailMessagePath(String contactId, String messageId) =>
     '${mailContactPath(contactId)}/${Uri.encodeComponent(messageId)}';
 

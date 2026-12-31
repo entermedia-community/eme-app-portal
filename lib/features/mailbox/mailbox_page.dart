@@ -243,6 +243,12 @@ class _ConversationList extends ConsumerWidget {
                 tooltip: 'Refresh',
                 onPressed: reload,
               ),
+              const SizedBox(width: 4),
+              IconButton.filled(
+                icon: const Icon(Ph.pencilSimple, size: 20),
+                tooltip: 'Compose',
+                onPressed: () => context.go(mailComposePath(contactId)),
+              ),
             ],
           ),
         ),

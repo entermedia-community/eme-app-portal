@@ -9,6 +9,7 @@ import '../../core/picked_file.dart';
 import '../../models/newclient_record.dart';
 import '../../providers/customers_provider.dart';
 import '../../providers/mailbox_provider.dart';
+import '../../widgets/form_dialog.dart';
 import '../../widgets/record_form.dart';
 import '../../widgets/states.dart';
 
@@ -20,12 +21,41 @@ final filePickerProvider = Provider<Future<List<PickedFile>> Function()>(
 /// All attachments together; the server has the same limit.
 const _maxAttachments = 15 * 1024 * 1024;
 
-/// Writes a new email to a contact.
-class ComposePage extends ConsumerStatefulWidget {
-  const ComposePage({super.key});
+/// Writes a new email to a contact; to the one with [contactId] unless the
+/// user chooses another.
+class ComposePage extends ConsumerWidget {
+  const ComposePage({super.key, this.contactId});
+
+  final String? contactId;
 
   @override
-  ConsumerState<ComposePage> createState() => _ComposePageState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = contactId;
+    if (id == null) return const _ComposeForm();
+    final contacts = ref.watch(allClientsProvider);
+    // Opened by its address, the contacts are not there yet.
+    if (contacts.isLoading && !contacts.hasValue) {
+      return FormFrame.message(
+        title: 'New email',
+        message: const LoadingState(),
+      );
+    }
+    final contact = contacts.value?[id];
+    final address = contact?.addresses.firstOrNull;
+    return _ComposeForm(
+      to: address == null ? null : (name: contact!.name, address: address),
+    );
+  }
+}
+
+class _ComposeForm extends ConsumerStatefulWidget {
+  const _ComposeForm({this.to});
+
+  /// Filled in at the start.
+  final _Recipient? to;
+
+  @override
+  ConsumerState<_ComposeForm> createState() => _ComposeFormState();
 }
 
 /// One address of a contact.
@@ -34,8 +64,10 @@ typedef _Recipient = ({String name, String address});
 String _label(_Recipient r) =>
     r.name.isEmpty ? r.address : '${r.name} <${r.address}>';
 
-class _ComposePageState extends ConsumerState<ComposePage> {
-  final _to = TextEditingController();
+class _ComposeFormState extends ConsumerState<_ComposeForm> {
+  late final _to = TextEditingController(
+    text: widget.to == null ? null : _label(widget.to!),
+  );
   final _toFocus = FocusNode();
   final _ccText = TextEditingController();
   final _ccFocus = FocusNode();
