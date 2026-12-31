@@ -9,7 +9,6 @@ import 'features/customers/customers_page.dart';
 import 'features/dashboard/dashboard_page.dart';
 import 'features/groups/group_form_page.dart';
 import 'features/groups/groups_page.dart';
-import 'features/mailbox/compose_page.dart';
 import 'features/mailbox/connect_mail_form.dart';
 import 'features/mailbox/mailbox_page.dart';
 import 'features/servers/app_form_page.dart';
@@ -17,7 +16,7 @@ import 'features/servers/server_form_page.dart';
 import 'features/servers/servers_page.dart';
 import 'features/shell/app_shell.dart';
 import 'widgets/form_dialog.dart';
-import 'widgets/record_form.dart' show unsavedChangesProvider;
+import 'widgets/record_form.dart' show confirmDiscard, unsavedChangesProvider;
 
 /// Where a signed-in user starts.
 const homePath = '/dashboard';
@@ -38,43 +37,22 @@ final routerProvider = Provider<GoRouter>((ref) {
     if (!ref.read(unsavedChangesProvider)) return true;
     final leave =
         !ref.read(authProvider).isAuthenticated ||
-        (await showDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Discard changes?'),
-                content: const Text('Your changes are not saved.'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text('Keep editing'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text('Discard'),
-                  ),
-                ],
-              ),
-            ) ??
-            false);
+        await confirmDiscard(context);
     if (leave) unsaved.set(false);
     return leave;
   }
 
   /// A form opens on top of the page it belongs to.
-  GoRoute form(
-    String path,
-    Widget Function(Map<String, String> ids) page, {
-    bool sheet = false,
-  }) => GoRoute(
-    path: path,
-    parentNavigatorKey: rootKey,
-    onExit: confirmLeave,
-    pageBuilder: (_, state) => formDialogPage(
-      key: state.pageKey,
-      sheet: sheet,
-      child: page(state.pathParameters),
-    ),
-  );
+  GoRoute form(String path, Widget Function(Map<String, String> ids) page) =>
+      GoRoute(
+        path: path,
+        parentNavigatorKey: rootKey,
+        onExit: confirmLeave,
+        pageBuilder: (_, state) => formDialogPage(
+          key: state.pageKey,
+          child: page(state.pathParameters),
+        ),
+      );
 
   final router = GoRouter(
     navigatorKey: rootKey,
@@ -178,10 +156,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/mailbox',
             pageBuilder: (_, _) =>
                 const NoTransitionPage(child: MailboxPage()),
-            routes: [
-              form('account', (_) => const EditMailAccountPage()),
-              form('compose', (_) => const ComposePage(), sheet: true),
-            ],
+            routes: [form('account', (_) => const EditMailAccountPage())],
           ),
           GoRoute(
             path: '/mailbox/:contactId',
@@ -191,14 +166,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                 contactId: state.pathParameters['contactId']!,
               ),
             ),
-            // Found before the message route below.
-            routes: [
-              form(
-                'compose',
-                (ids) => ComposePage(contactId: ids['contactId']),
-                sheet: true,
-              ),
-            ],
           ),
           GoRoute(
             path: '/mailbox/:contactId/:messageId',

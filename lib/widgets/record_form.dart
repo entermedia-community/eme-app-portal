@@ -19,6 +19,31 @@ class UnsavedChanges extends Notifier<bool> {
   void set(bool value) => state = value;
 }
 
+/// Asks whether what was typed may be thrown away.
+Future<bool> confirmDiscard(
+  BuildContext context, {
+  String title = 'Discard changes?',
+  String message = 'Your changes are not saved.',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
 /// A group of fields, with a title unless that is empty.
 class FormSection {
   const FormSection(this.title, this.fields);
@@ -38,6 +63,7 @@ class RecordFormPage extends ConsumerStatefulWidget {
     required this.sections,
     required this.onSave,
     this.onSaved,
+    this.onUnsaved,
     this.saveIcon = Ph.floppyDisk,
     this.savingLabel = 'Saving...',
     this.failedMessage = 'Could not save',
@@ -59,6 +85,10 @@ class RecordFormPage extends ConsumerStatefulWidget {
   /// Where to go afterwards; by default back.
   final void Function(String id)? onSaved;
 
+  /// Told about unsaved changes instead of [unsavedChangesProvider], by a form
+  /// that stays open when the user goes to another page.
+  final ValueChanged<bool>? onUnsaved;
+
   @override
   ConsumerState<RecordFormPage> createState() => _RecordFormPageState();
 }
@@ -66,6 +96,13 @@ class RecordFormPage extends ConsumerStatefulWidget {
 class _RecordFormPageState extends ConsumerState<RecordFormPage> {
   final _formKey = GlobalKey<FormState>();
   bool _saving = false;
+
+  void _setUnsaved(bool value) {
+    final onUnsaved = widget.onUnsaved;
+    onUnsaved == null
+        ? ref.read(unsavedChangesProvider.notifier).set(value)
+        : onUnsaved(value);
+  }
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -78,7 +115,7 @@ class _RecordFormPageState extends ConsumerState<RecordFormPage> {
     try {
       final id = await widget.onSave();
       if (!mounted) return;
-      ref.read(unsavedChangesProvider.notifier).set(false);
+      _setUnsaved(false);
       pageMessenger.showSnackBar(SnackBar(content: Text(widget.savedMessage)));
       final onSaved = widget.onSaved;
       onSaved == null ? context.pop() : onSaved(id);
@@ -105,7 +142,7 @@ class _RecordFormPageState extends ConsumerState<RecordFormPage> {
       title: widget.title,
       body: Form(
         key: _formKey,
-        onChanged: () => ref.read(unsavedChangesProvider.notifier).set(true),
+        onChanged: () => _setUnsaved(true),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: centered(

@@ -1,5 +1,5 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/format.dart';
@@ -7,9 +7,9 @@ import '../../core/ph.dart';
 import '../../core/pick_files.dart';
 import '../../core/picked_file.dart';
 import '../../models/newclient_record.dart';
+import '../../providers/compose_provider.dart';
 import '../../providers/customers_provider.dart';
 import '../../providers/mailbox_provider.dart';
-import '../../widgets/form_dialog.dart';
 import '../../widgets/record_form.dart';
 import '../../widgets/states.dart';
 
@@ -21,38 +21,101 @@ final filePickerProvider = Provider<Future<List<PickedFile>> Function()>(
 /// All attachments together; the server has the same limit.
 const _maxAttachments = 15 * 1024 * 1024;
 
-/// Writes a new email to a contact; to the one with [contactId] unless the
-/// user chooses another.
-class ComposePage extends ConsumerWidget {
-  const ComposePage({super.key, this.contactId});
+/// Opens the window for a new email, to the contact with [contactId] if any.
+/// There is one window: a draft that is still open is shown again, or replaced
+/// when the user agrees.
+Future<void> openCompose(
+  BuildContext context,
+  WidgetRef ref, [
+  String? contactId,
+]) async {
+  final compose = ref.read(composeProvider.notifier);
+  final draft = ref.read(composeProvider);
+  if (draft != null && (draft.changed || draft.sending)) {
+    compose.setMinimized(false);
+    if (draft.sending || contactId == null || contactId == draft.contactId) {
+      return;
+    }
+    final discard = await confirmDiscard(
+      context,
+      title: 'Discard your draft?',
+      message: 'You are still writing another email.',
+    );
+    if (!discard) return;
+  }
+  compose.start(contactId);
+}
 
-  final String? contactId;
+const _windowWidth = 560.0;
+const _windowHeight = 660.0;
+
+/// The email being written, in the bottom left corner of the page. It fills a
+/// small window, and is a bar when minimized. The page around it can be used.
+class ComposeWindow extends ConsumerWidget {
+  const ComposeWindow({
+    super.key,
+    required this.left,
+    required this.barBottom,
+    required this.fullScreen,
+  });
+
+  /// Space for the navigation beside it, and below the bar.
+  final double left;
+  final double barBottom;
+  final bool fullScreen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final id = contactId;
-    if (id == null) return const _ComposeForm();
-    final contacts = ref.watch(allClientsProvider);
-    // Opened by its address, the contacts are not there yet.
-    if (contacts.isLoading && !contacts.hasValue) {
-      return FormFrame.message(
-        title: 'New email',
-        message: const LoadingState(),
-      );
-    }
-    final contact = contacts.value?[id];
-    final address = contact?.addresses.firstOrNull;
-    return _ComposeForm(
-      to: address == null ? null : (name: contact!.name, address: address),
+    final draft = ref.watch(composeProvider);
+    if (draft == null) return const SizedBox.shrink();
+    final fill = fullScreen && !draft.minimized;
+    return Padding(
+      padding: fill
+          ? EdgeInsets.zero
+          : EdgeInsets.fromLTRB(
+              left + (fullScreen ? 8 : 24),
+              24,
+              fullScreen ? 8 : 24,
+              draft.minimized ? barBottom : 0,
+            ),
+      child: Align(
+        alignment: Alignment.bottomLeft,
+        child: ConstrainedBox(
+          constraints: fill
+              ? const BoxConstraints()
+              : BoxConstraints(
+                  maxWidth: draft.minimized ? 300 : _windowWidth,
+                  maxHeight: _windowHeight,
+                ),
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(draft.id),
+            tween: Tween(begin: 1, end: 0),
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            builder: (_, hidden, child) => FractionalTranslation(
+              translation: Offset(0, hidden),
+              child: child,
+            ),
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              elevation: fill ? 0 : 12,
+              borderRadius: fill
+                  ? BorderRadius.zero
+                  : const BorderRadius.vertical(top: Radius.circular(16)),
+              clipBehavior: Clip.antiAlias,
+              child: _ComposeForm(draft: draft),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
 class _ComposeForm extends ConsumerStatefulWidget {
-  const _ComposeForm({this.to});
+  const _ComposeForm({required this.draft});
 
-  /// Filled in at the start.
-  final _Recipient? to;
+  final ComposeDraft draft;
 
   @override
   ConsumerState<_ComposeForm> createState() => _ComposeFormState();
@@ -65,9 +128,7 @@ String _label(_Recipient r) =>
     r.name.isEmpty ? r.address : '${r.name} <${r.address}>';
 
 class _ComposeFormState extends ConsumerState<_ComposeForm> {
-  late final _to = TextEditingController(
-    text: widget.to == null ? null : _label(widget.to!),
-  );
+  final _to = TextEditingController();
   final _toFocus = FocusNode();
   final _ccText = TextEditingController();
   final _ccFocus = FocusNode();
@@ -75,8 +136,28 @@ class _ComposeFormState extends ConsumerState<_ComposeForm> {
   final _files = <MailAttachment>[];
   bool _picking = false;
   final _subject = TextEditingController();
+  final _subjectFocus = FocusNode();
   final _text = TextEditingController();
   bool _savedToSent = true;
+
+  /// Of the window, for messages about the draft.
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+
+  /// The contact it is for is filled in. Stays true, so loading the contacts
+  /// again never takes the form away.
+  late bool _ready = widget.draft.contactId == null;
+
+  ComposeNotifier get _compose => ref.read(composeProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      (widget.draft.contactId == null ? _toFocus : _subjectFocus)
+          .requestFocus();
+    });
+  }
 
   @override
   void dispose() {
@@ -85,6 +166,7 @@ class _ComposeFormState extends ConsumerState<_ComposeForm> {
     _ccText.dispose();
     _ccFocus.dispose();
     _subject.dispose();
+    _subjectFocus.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -109,21 +191,29 @@ class _ComposeFormState extends ConsumerState<_ComposeForm> {
     final to = _recipient(_to)!.address;
     final cc = {for (final r in _cc) r.address, ?_recipient(_ccText)?.address}
       ..remove(to);
-    _savedToSent = await ref
-        .read(inboxProvider.notifier)
-        .send(
-          to: to,
-          cc: cc.toList(),
-          subject: _subject.text.trim(),
-          text: _text.text,
-          attachments: List.of(_files),
-        );
+    final compose = _compose..setSending(true);
+    try {
+      _savedToSent = await ref
+          .read(inboxProvider.notifier)
+          .send(
+            to: to,
+            cc: cc.toList(),
+            subject: _subject.text.trim(),
+            text: _text.text,
+            attachments: List.of(_files),
+          );
+    } catch (_) {
+      compose.setMinimized(false); // to show the error
+      rethrow;
+    } finally {
+      compose.setSending(false);
+    }
     return to;
   }
 
   void _changed(VoidCallback change) {
     setState(change);
-    ref.read(unsavedChangesProvider.notifier).set(true);
+    _compose.setChanged(true);
   }
 
   void _addCc(_Recipient recipient) {
@@ -135,11 +225,9 @@ class _ComposeFormState extends ConsumerState<_ComposeForm> {
   }
 
   Future<void> _attach() async {
-    final messenger = ScaffoldMessenger.of(context);
-    void refuse(String message) {
-      if (!messenger.mounted) return; // the form was closed meanwhile
-      messenger.showSnackBar(SnackBar(content: Text(message)));
-    }
+    // The state is gone when the draft was closed meanwhile.
+    void refuse(String message) =>
+        _messenger.currentState?.showSnackBar(SnackBar(content: Text(message)));
 
     setState(() => _picking = true);
     try {
@@ -176,14 +264,129 @@ class _ComposeFormState extends ConsumerState<_ComposeForm> {
         ),
       );
     }
-    context.pop();
+    _compose.close();
+  }
+
+  Future<void> _close() async {
+    final compose = _compose;
+    if (widget.draft.changed &&
+        !await confirmDiscard(
+          context,
+          title: 'Discard your draft?',
+          message: 'This email is not sent.',
+        )) {
+      return;
+    }
+    compose.close();
   }
 
   @override
   Widget build(BuildContext context) {
     final contacts = ref.watch(allClientsProvider);
+    if (!_ready && !contacts.isLoading) {
+      _ready = true;
+      final contact = contacts.value?[widget.draft.contactId];
+      final address = contact?.addresses.firstOrNull;
+      if (address != null) {
+        _to.text = _label((name: contact!.name, address: address));
+      }
+    }
+    final minimized = widget.draft.minimized;
+    final theme = Theme.of(context);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            _compose.setMinimized(true),
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _header(theme),
+          Flexible(
+            child: Offstage(
+              offstage: minimized,
+              child: ExcludeFocus(
+                excluding: minimized,
+                // Its own messenger and scaffold: messages show in the window.
+                child: ScaffoldMessenger(
+                  key: _messenger,
+                  child: Theme(
+                    data: theme.copyWith(
+                      // In the footer, beside the button to press again.
+                      snackBarTheme: const SnackBarThemeData(
+                        behavior: SnackBarBehavior.floating,
+                        insetPadding: EdgeInsets.fromLTRB(16, 0, 152, 12),
+                      ),
+                    ),
+                    child: Scaffold(
+                      backgroundColor: Colors.transparent,
+                      body: _ready ? _form(contacts) : const LoadingState(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(ThemeData theme) {
+    final minimized = widget.draft.minimized;
+    void toggle() => _compose.setMinimized(!minimized);
+    return Material(
+      color: theme.colorScheme.surfaceContainerHigh,
+      child: InkWell(
+        onTap: toggle,
+        child: SafeArea(
+          top: !minimized,
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: _subject,
+                    builder: (_, _) {
+                      final subject = _subject.text.trim();
+                      return Text(
+                        widget.draft.sending
+                            ? 'Sending...'
+                            : subject.isEmpty
+                            ? 'New email'
+                            : subject,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      );
+                    },
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(minimized ? Ph.caretUp : Ph.minus, size: 18),
+                  tooltip: minimized ? 'Open draft' : 'Minimize',
+                  onPressed: toggle,
+                ),
+                IconButton(
+                  icon: const Icon(Ph.x, size: 18),
+                  tooltip: 'Close draft',
+                  // An email on its way cannot be called back.
+                  onPressed: widget.draft.sending ? null : _close,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _form(AsyncValue<Map<String, NewClientRecord>> contacts) {
     return RecordFormPage(
-      title: 'New email',
+      title: '',
+      onUnsaved: _compose.setChanged,
       saveLabel: 'Send',
       saveIcon: Ph.paperPlaneTilt,
       savingLabel: 'Sending...',
@@ -197,12 +400,14 @@ class _ComposeFormState extends ConsumerState<_ComposeForm> {
             label: 'To',
             helper: contacts.hasError
                 ? 'Your contacts could not be loaded'
-                : 'A contact with an email address',
+                : 'The name or email address of a contact',
             controller: _to,
             focusNode: _toFocus,
-            options: (text) => _recipients().where(
-              (r) => _label(r).toLowerCase().contains(text),
-            ),
+            options: (text) => text.isEmpty
+                ? const []
+                : _recipients().where(
+                    (r) => _label(r).toLowerCase().contains(text),
+                  ),
             validator: () => _recipient(_to) != null,
           ),
           if (_cc.isNotEmpty)
@@ -238,6 +443,7 @@ class _ComposeFormState extends ConsumerState<_ComposeForm> {
           ),
           TextFormField(
             controller: _subject,
+            focusNode: _subjectFocus,
             maxLength: 500,
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(

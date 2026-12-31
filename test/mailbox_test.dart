@@ -1,11 +1,16 @@
-import 'dart:typed_data';
+import 'dart:async';
 
+import 'package:eme_app_portal/core/ph.dart';
 import 'package:eme_app_portal/core/picked_file.dart';
-import 'package:eme_app_portal/features/mailbox/compose_page.dart';
+import 'package:eme_app_portal/features/mailbox/compose_window.dart';
 import 'package:eme_app_portal/features/mailbox/connect_mail_form.dart';
 import 'package:eme_app_portal/features/mailbox/mailbox_nav.dart';
 import 'package:eme_app_portal/features/mailbox/message_view.dart';
+import 'package:eme_app_portal/providers/compose_provider.dart';
 import 'package:eme_app_portal/router.dart';
+import 'package:eme_app_portal/services/mediadb_service.dart';
+import 'package:eme_app_sdk/eme_app_sdk.dart' show authProvider;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -329,7 +334,7 @@ void main() {
 
     await tester.tap(find.text('Compose'));
     await tester.pumpAndSettle();
-    expect(location(container), '/mailbox/compose');
+    expect(location(container), '/mailbox');
     await tester.enterText(field('To'), 'stranger@example.com');
     await send();
     expect(find.text('Choose a contact with an email address'), findsOneWidget);
@@ -397,13 +402,12 @@ void main() {
     );
     await tester.tap(find.byTooltip('Compose'));
     await tester.pumpAndSettle();
-    expect(location(container), '/mailbox/c4/compose');
     expect(find.text('Dune Records <office@dune.example.com>'), findsOneWidget);
     // Filled in by the app, so nothing to discard.
-    await tester.tap(find.byType(CloseButton));
+    await tester.tap(find.byTooltip('Close draft'));
     await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsNothing);
-    expect(location(container), '/mailbox/c4');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('New email'), findsNothing);
 
     await tester.tap(find.byTooltip('Compose'));
     await tester.pumpAndSettle();
@@ -421,15 +425,189 @@ void main() {
     expect(find.text('Yo'), findsOneWidget);
   });
 
-  testWidgets('the compose address of a contact fills in To', (tester) async {
-    await pumpApp(
+  Future<void> press(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a draft stays open while browsing, and can be minimized', (
+    tester,
+  ) async {
+    final container = await pumpApp(
       tester,
       user: ada,
+      size: desktop,
       mediadb: FakeMediadb()..mailConnected = true,
-      path: '/mailbox/c1/compose',
+      path: '/mailbox',
     );
+    await press(tester, find.text('Compose'));
+    final window = find
+        .ancestor(
+          of: find.byTooltip('Close draft'),
+          matching: find.byType(FractionalTranslation),
+        )
+        .first;
+    // Bottom left, beside the sidebar.
+    final rect = tester.getRect(window);
+    expect(rect.left, 208 + 24);
+    expect(rect.width, 560);
+    expect(rect.bottom, desktop.height);
+
+    final message = find.widgetWithText(TextFormField, 'Message');
+    await tester.enterText(message, 'Half a sentence');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Subject'), 'Yo');
+    // Other pages, without a question.
+    await press(tester, inSidebar('Alder Group'));
+    expect(location(container), '/mailbox/c1');
+    await press(tester, find.byTooltip('Minimize'));
+    expect(find.text('Half a sentence'), findsNothing);
+    expect(find.text('Yo'), findsOneWidget); // the bar
+    expect(tester.getSize(window).height, lessThan(60));
+    await press(tester, find.text('Question about the quote'));
+    expect(find.text('quote.pdf'), findsOneWidget);
+    await press(tester, find.byIcon(Ph.database));
+    expect(location(container), '/servers');
+    expect(find.text('Discard changes?'), findsNothing);
+
+    await press(tester, find.byTooltip('Open draft'));
+    expect(find.text('Half a sentence'), findsOneWidget);
+    // Escape in a field puts it away, it does not throw it away.
+    await press(tester, message);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Open draft'), findsOneWidget);
+
+    // What was typed survives a small window, which it fills when open.
+    await press(tester, find.text('Yo'));
+    tester.view.physicalSize = const Size(400, 800);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(window), const Rect.fromLTWH(0, 0, 400, 800));
+    expect(find.text('Half a sentence'), findsOneWidget);
+    await press(tester, find.byTooltip('Minimize'));
+    // Above the navigation, which still works.
+    expect(
+      tester.getRect(window).bottom,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(NavigationBar)).dy),
+    );
+    await press(
+      tester,
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Contacts'),
+      ),
+    );
+    expect(location(container), '/customers');
+
+    await press(tester, find.byTooltip('Close draft'));
+    expect(find.text('Discard your draft?'), findsOneWidget);
+    await press(tester, find.text('Keep editing'));
+    expect(find.text('Yo'), findsOneWidget);
+    await press(tester, find.byTooltip('Close draft'));
+    await press(tester, find.text('Discard'));
+    expect(find.text('Yo'), findsNothing);
+  });
+
+  testWidgets('composing again shows the draft, or asks to replace it', (
+    tester,
+  ) async {
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: const Size(1600, 900),
+      mediadb: FakeMediadb()..mailConnected = true,
+      path: '/mailbox/c4',
+    );
+    final to = find.text('Dune Records <office@dune.example.com>');
+    await press(tester, find.byTooltip('Compose'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Message'),
+      'Draft',
+    );
+    await press(tester, find.byTooltip('Minimize'));
+    await press(tester, find.byTooltip('Compose')); // the same contact
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Draft'), findsOneWidget);
+
+    container.read(routerProvider).go('/mailbox/c1');
+    await tester.pumpAndSettle();
+    await press(tester, find.byTooltip('Compose'));
+    expect(find.text('Discard your draft?'), findsOneWidget);
+    await press(tester, find.text('Keep editing'));
+    expect(find.text('Draft'), findsOneWidget);
+    expect(to, findsOneWidget);
+    await press(tester, find.byTooltip('Compose'));
+    await press(tester, find.text('Discard'));
+    expect(find.text('Draft'), findsNothing);
+    expect(to, findsNothing);
     expect(find.text('Alder Group <office@alder.example.com>'), findsOneWidget);
   });
+
+  testWidgets('a failed send opens the minimized draft; signing out ends it', (
+    tester,
+  ) async {
+    final mediadb = _SlowSend()..mailConnected = true;
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+      path: '/mailbox/c4',
+    );
+    await press(tester, find.byTooltip('Compose'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Message'),
+      'Draft',
+    );
+    await tester.tap(find.text('Send'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Minimize'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      tester
+          .widget<IconButton>(
+            find.ancestor(
+              of: find.byTooltip('Close draft'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    mediadb.sending.completeError(MediadbException('Mail server down'));
+    await tester.pumpAndSettle();
+    final error = find.text('Could not send: Mail server down');
+    expect(error, findsOneWidget);
+    // The buttons to press next stay free.
+    final bar = tester.getRect(
+      find.ancestor(of: error, matching: find.byType(Material)).first,
+    );
+    final send = tester.getRect(find.widgetWithText(FilledButton, 'Send'));
+    expect(bar.right, lessThan(send.left));
+
+    await container.read(authProvider.notifier).logout();
+    await tester.pumpAndSettle();
+    expect(container.read(composeProvider), isNull);
+    expect(find.text('Draft'), findsNothing);
+  });
+
+  for (final size in const [Size(360, 640), Size(800, 700), desktop]) {
+    testWidgets('compose fits ${size.width.toInt()}px', (tester) async {
+      await pumpApp(
+        tester,
+        user: ada,
+        size: size,
+        mediadb: FakeMediadb()..mailConnected = true,
+        path: '/mailbox/c1',
+      );
+      await press(tester, find.byTooltip('Compose'));
+      expect(
+        find.text('Alder Group <office@alder.example.com>'),
+        findsOneWidget,
+      );
+      await press(tester, find.byTooltip('Minimize'));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('cc and attachments are chosen, removed and sent', (
     tester,
@@ -446,9 +624,10 @@ void main() {
       user: ada,
       size: desktop,
       mediadb: mediadb,
-      path: '/mailbox/compose',
+      path: '/mailbox',
       overrides: [filePickerProvider.overrideWithValue(() async => picked)],
     );
+    await press(tester, find.text('Compose'));
     Finder field(String label) => find.widgetWithText(TextFormField, label);
     Future<void> tap(Finder finder) async {
       await tester.ensureVisible(finder);
@@ -482,7 +661,13 @@ void main() {
 
     picked = [file('film.mov', 16 * 1024 * 1024)];
     await tap(find.text('Attach files'));
-    expect(find.textContaining('Attachments can be 15.0 MB'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ComposeWindow),
+        matching: find.textContaining('Attachments can be 15.0 MB'),
+      ),
+      findsOneWidget,
+    );
     picked = [file('quote.pdf', 3), file('old.pdf', 3)];
     await tap(find.text('Attach files'));
     expect(find.text('quote.pdf (3 B)'), findsOneWidget);
@@ -567,4 +752,19 @@ void main() {
       expect(find.text('Enter the mail servers myself'), findsNothing);
     });
   }
+}
+
+/// Sending waits for [sending].
+class _SlowSend extends FakeMediadb {
+  final sending = Completer<Map<String, dynamic>>();
+
+  @override
+  Future<Map<String, dynamic>> mailbox(
+    String action, {
+    Map<String, String> query = const {},
+    Map<String, dynamic>? body,
+    Duration timeout = Duration.zero,
+  }) => action == 'send'
+      ? sending.future
+      : super.mailbox(action, query: query, body: body, timeout: timeout);
 }

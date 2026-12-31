@@ -10,6 +10,7 @@ import '../../providers/mailbox_provider.dart';
 import '../../widgets/list_detail_layout.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/states.dart';
+import 'compose_window.dart';
 import 'connect_mail_form.dart';
 import 'mailbox_nav.dart';
 import 'message_view.dart';
@@ -72,13 +73,13 @@ class MailboxPage extends ConsumerWidget {
             if (inbox.value?.connected ?? false)
               if (MediaQuery.sizeOf(context).width < 480)
                 IconButton.filled(
-                  onPressed: () => context.go('/mailbox/compose'),
+                  onPressed: () => openCompose(context, ref),
                   icon: const Icon(Ph.pencilSimple, size: 20),
                   tooltip: 'Compose',
                 )
               else
                 FilledButton.icon(
-                  onPressed: () => context.go('/mailbox/compose'),
+                  onPressed: () => openCompose(context, ref),
                   icon: const Icon(Ph.pencilSimple, size: 18),
                   label: const Text('Compose'),
                 ),
@@ -247,7 +248,7 @@ class _ConversationList extends ConsumerWidget {
               IconButton.filled(
                 icon: const Icon(Ph.pencilSimple, size: 20),
                 tooltip: 'Compose',
-                onPressed: () => context.go(mailComposePath(contactId)),
+                onPressed: () => openCompose(context, ref, contactId),
               ),
             ],
           ),

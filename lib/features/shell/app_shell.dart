@@ -8,6 +8,7 @@ import '../../core/ph.dart';
 import '../../theme/theme_mode.dart';
 import '../../widgets/brand_logo.dart';
 import '../../widgets/list_detail_layout.dart' show isWideLayout;
+import '../mailbox/compose_window.dart';
 import '../mailbox/mailbox_nav.dart';
 
 /// The main sections: route (see router.dart), label, icon and selected icon.
@@ -31,6 +32,28 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final small = MediaQuery.sizeOf(context).width < 720;
+    // Here and not in a page, so a draft stays open on the way to another one.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _frame(context),
+        ComposeWindow(
+          fullScreen: small,
+          left: small
+              ? 0
+              : isWideLayout(context)
+              ? _sidebarWidth
+              : _railWidth,
+          barBottom: small
+              ? _navigationBarHeight + MediaQuery.paddingOf(context).bottom
+              : 0,
+        ),
+      ],
+    );
+  }
+
+  Widget _frame(BuildContext context) {
     final extended = isWideLayout(context);
     final sections = [..._sections, if (!extended) _mailbox];
     final index = sections.indexWhere((s) => location.startsWith(s.$1));
@@ -114,6 +137,10 @@ class AppShell extends StatelessWidget {
 }
 
 const _sidebarWidth = 208.0;
+
+/// Material's own sizes, which the draft window stays clear of.
+const _railWidth = 80.0;
+const _navigationBarHeight = 80.0;
 
 const _themes = [
   (ThemeMode.system, 'System theme', Ph.monitor),

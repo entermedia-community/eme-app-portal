@@ -489,9 +489,7 @@ void main() {
       '/groups/g1/edit',
       '/mailbox',
       '/mailbox/account',
-      '/mailbox/compose',
       '/mailbox/c1',
-      '/mailbox/c1/compose',
       '/mailbox/c1/in.1.3',
     ]) {
       testWidgets('$path fits ${size.width.toInt()}px', (tester) async {
