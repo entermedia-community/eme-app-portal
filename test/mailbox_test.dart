@@ -27,7 +27,10 @@ void main() {
     expect(inSidebar('2'), findsOneWidget);
     expect(inSidebar('Cedar Works'), findsOneWidget); // read, but recent
     expect(inSidebar('0'), findsNothing);
-    expect(inSidebar('Dune Records'), findsNothing); // no mail
+    // No mail yet: below the ones with mail.
+    double y(String name) => tester.getTopLeft(inSidebar(name)).dy;
+    expect(y('Cedar Works'), lessThan(y('Bright Harbor')));
+    expect(y('Bright Harbor'), lessThan(y('Dune Records')));
 
     await tester.tap(inSidebar('Alder Group'));
     await tester.pumpAndSettle();
@@ -74,16 +77,19 @@ void main() {
     expect(location(container), '/mailbox/x39');
   });
 
-  testWidgets('without mail the sidebar says so', (tester) async {
+  testWidgets('without addresses the sidebar says so', (tester) async {
     final mediadb = FakeMediadb()..mailConnected = true;
     mediadb.mails.clear();
+    for (final contact in mediadb.tables['emecontact']!) {
+      contact['email'] = '';
+    }
     final container = await pumpApp(
       tester,
       user: ada,
       size: desktop,
       mediadb: mediadb,
     );
-    expect(inSidebar('No mail from contacts'), findsOneWidget);
+    expect(inSidebar('No contacts with an email address'), findsOneWidget);
     await tester.tap(inSidebar('Mailbox'));
     await tester.pumpAndSettle();
     expect(location(container), '/mailbox');
@@ -103,7 +109,7 @@ void main() {
     expect(tile('Alder Group').selected, isTrue);
     expect(tile('Cedar Works').selected, isFalse);
     expect(inSidebar('Recent mail'), findsNothing);
-    expect(inSidebar('No mail from contacts'), findsNothing);
+    expect(inSidebar('No contacts with an email address'), findsNothing);
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
       isNull,
@@ -300,6 +306,80 @@ void main() {
     expect(find.byType(ConnectMailForm), findsNothing);
     expect(location(container), '/mailbox');
     expect(inSidebar('Alder Group'), findsOneWidget);
+  });
+
+  testWidgets('an email is composed to a contact', (tester) async {
+    final mediadb = FakeMediadb()..mailConnected = true;
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: mediadb,
+      path: '/mailbox',
+    );
+    Finder field(String label) => find.widgetWithText(TextFormField, label);
+    Future<void> send() async {
+      await tester.tap(find.text('Send'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('Compose'));
+    await tester.pumpAndSettle();
+    expect(location(container), '/mailbox/compose');
+    await tester.enterText(field('To'), 'stranger@example.com');
+    await send();
+    expect(find.text('Choose a contact with an email address'), findsOneWidget);
+    expect(find.text('Write a message first'), findsOneWidget);
+
+    await tester.enterText(field('To'), 'dune');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dune Records <office@dune.example.com>'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Subject'), 'Hello');
+    await tester.enterText(field('Message'), 'First mail');
+    mediadb.mailError = 'Mail server down';
+    await send();
+    expect(find.text('Could not send: Mail server down'), findsOneWidget);
+    expect(find.text('First mail'), findsOneWidget);
+
+    mediadb.mailError = null;
+    await send();
+    expect(mediadb.mailCalls.lastWhere((c) => c.$1 == 'send').$2, {
+      'to': 'office@dune.example.com',
+      'subject': 'Hello',
+      'text': 'First mail',
+    });
+    expect(find.text('Email sent'), findsOneWidget);
+    expect(location(container), '/mailbox');
+    await tester.tap(inSidebar('Dune Records'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hello'), findsOneWidget);
+  });
+
+  testWidgets('sent mail that is not saved says so; the address can be typed', (
+    tester,
+  ) async {
+    final mediadb = FakeMediadb()
+      ..mailConnected = true
+      ..savesSent = false;
+    await pumpApp(tester, user: ada, mediadb: mediadb, path: '/mailbox');
+    await tester.tap(find.text('Compose'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'To'),
+      'Office@Dune.example.com',
+    );
+    await tester.enterText(find.widgetWithText(TextFormField, 'Message'), 'Hi');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(find.text('Email sent'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('It could not be saved in your sent mail'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('disconnecting asks first', (tester) async {

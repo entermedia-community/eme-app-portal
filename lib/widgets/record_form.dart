@@ -19,7 +19,7 @@ class UnsavedChanges extends Notifier<bool> {
   void set(bool value) => state = value;
 }
 
-/// A titled group of fields.
+/// A group of fields, with a title unless that is empty.
 class FormSection {
   const FormSection(this.title, this.fields);
 
@@ -38,10 +38,18 @@ class RecordFormPage extends ConsumerStatefulWidget {
     required this.sections,
     required this.onSave,
     this.onSaved,
+    this.saveIcon = Ph.floppyDisk,
+    this.savingLabel = 'Saving...',
+    this.failedMessage = 'Could not save',
   });
 
   final String title;
   final String saveLabel;
+  final IconData saveIcon;
+  final String savingLabel;
+
+  /// Shown before the error.
+  final String failedMessage;
   final String savedMessage;
   final List<FormSection> sections;
 
@@ -76,7 +84,7 @@ class _RecordFormPageState extends ConsumerState<RecordFormPage> {
       onSaved == null ? context.pop() : onSaved(id);
     } catch (e) {
       (mounted ? messenger : pageMessenger).showSnackBar(
-        SnackBar(content: Text('Could not save: $e')),
+        SnackBar(content: Text('${widget.failedMessage}: $e')),
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -105,8 +113,10 @@ class _RecordFormPageState extends ConsumerState<RecordFormPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final section in widget.sections) ...[
-                  Text(section.title, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 16),
+                  if (section.title.isNotEmpty) ...[
+                    Text(section.title, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 16),
+                  ],
                   for (final field in section.fields) ...[
                     field,
                     const SizedBox(height: 16),
@@ -134,8 +144,10 @@ class _RecordFormPageState extends ConsumerState<RecordFormPage> {
                     heightFactor: 1,
                     child: FilledButton.icon(
                       onPressed: _saving ? null : _save,
-                      icon: BusyIcon(Ph.floppyDisk, busy: _saving),
-                      label: Text(_saving ? 'Saving...' : widget.saveLabel),
+                      icon: BusyIcon(widget.saveIcon, busy: _saving),
+                      label: Text(
+                        _saving ? widget.savingLabel : widget.saveLabel,
+                      ),
                     ),
                   ),
                 ),

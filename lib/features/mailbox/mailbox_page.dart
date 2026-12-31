@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/format.dart';
 import '../../core/ph.dart';
 import '../../models/mail_message.dart';
+import '../../providers/customers_provider.dart';
 import '../../providers/mailbox_provider.dart';
 import '../../widgets/list_detail_layout.dart';
 import '../../widgets/page_header.dart';
@@ -63,8 +64,24 @@ class MailboxPage extends ConsumerWidget {
       children: [
         PageHeader(
           title: 'Mailbox',
-          onRefresh: () => ref.invalidate(inboxProvider),
+          onRefresh: () {
+            ref.invalidate(inboxProvider);
+            ref.invalidate(allClientsProvider);
+          },
           actions: [
+            if (inbox.value?.connected ?? false)
+              if (MediaQuery.sizeOf(context).width < 480)
+                IconButton.filled(
+                  onPressed: () => context.go('/mailbox/compose'),
+                  icon: const Icon(Ph.pencilSimple, size: 20),
+                  tooltip: 'Compose',
+                )
+              else
+                FilledButton.icon(
+                  onPressed: () => context.go('/mailbox/compose'),
+                  icon: const Icon(Ph.pencilSimple, size: 18),
+                  label: const Text('Compose'),
+                ),
             // Also after an error: a changed password needs a new connection.
             PopupMenuButton<void>(
               tooltip: 'Mail account',

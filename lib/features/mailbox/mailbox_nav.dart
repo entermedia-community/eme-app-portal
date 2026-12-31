@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/ph.dart';
-import '../../models/mail_message.dart';
+import '../../providers/customers_provider.dart';
 import '../../providers/mailbox_provider.dart';
 
 String mailContactPath(String contactId) =>
@@ -25,8 +25,8 @@ class UnreadMailBadge extends ConsumerWidget {
   }
 }
 
-/// The Mailbox part of the sidebar: a scrolling list of the contacts with
-/// recent mail. Its title opens the mailbox page.
+/// The Mailbox part of the sidebar: a scrolling list of the contacts with an
+/// email address, recent mail first. Its title opens the mailbox page.
 class MailboxNav extends ConsumerWidget {
   const MailboxNav({super.key, required this.location});
 
@@ -43,7 +43,8 @@ class MailboxNav extends ConsumerWidget {
       _ when value != null && !value.connected => (Ph.plug, 'Connect email'),
       _ => null,
     };
-    final contacts = value?.contacts ?? const <MailContact>[];
+    final contacts = ref.watch(mailContactsProvider);
+    final loading = ref.watch(allClientsProvider).isLoading;
     return CustomScrollView(
       slivers: [
         PinnedHeaderSliver(
@@ -81,11 +82,11 @@ class MailboxNav extends ConsumerWidget {
                       selected: location == '/mailbox',
                       onTap: () => context.go('/mailbox'),
                     )
-                  else if (value != null && contacts.isEmpty)
+                  else if (value != null && contacts.isEmpty && !loading)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                       child: Text(
-                        'No mail from contacts',
+                        'No contacts with an email address',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),

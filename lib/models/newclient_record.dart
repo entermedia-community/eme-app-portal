@@ -17,6 +17,13 @@ class NewClientRecord {
   final String note;
   final String sourcePath;
 
+  /// The addresses in [email], which sometimes holds more than one. In lower
+  /// case, as the mailbox knows them.
+  List<String> get addresses => [
+    for (final part in email.toLowerCase().split(RegExp(r'[,;\s]+')))
+      if (part.contains('@')) part,
+  ];
+
   const NewClientRecord({
     required this.id,
     required this.name,

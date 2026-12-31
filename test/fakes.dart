@@ -209,6 +209,7 @@ class FakeMediadb extends MediadbService {
   /// The mail account: signed in to or not, and an error for every call.
   bool mailConnected = false;
   String? mailError;
+  bool savesSent = true;
   Map<String, dynamic> mailAccount = {'email': 'ada@example.com'};
   final mailCalls = <(String action, Map<String, dynamic> data)>[];
   late final List<Map<String, dynamic>> mails = [
@@ -308,6 +309,21 @@ class FakeMediadb extends MediadbService {
           'unread': false,
         });
         return {'savedtosent': true};
+      case 'send':
+        final contact = tables['emecontact']!.firstWhere(
+          (r) => r['email'] == body!['to'],
+        );
+        mails.insert(0, {
+          'id': 'out.1.${mails.length}',
+          'contactid': contact['id'],
+          'subject': body!['subject'],
+          'from': 'ada@example.com',
+          'date': '2026-03-05T10:00:00Z',
+          'sent': true,
+          'unread': false,
+          'answered': false,
+        });
+        return {'savedtosent': savesSent};
       case 'attachment':
         return {
           'attachment': {'name': 'quote.pdf', 'content': 'ZmlsZQ=='},

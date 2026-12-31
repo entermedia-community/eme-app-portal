@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/mail_message.dart';
+import '../models/newclient_record.dart';
+import 'customers_provider.dart';
 import 'portal_provider.dart';
 
 const _refreshEvery = Duration(minutes: 1);
@@ -146,6 +148,20 @@ class InboxNotifier extends AsyncNotifier<Inbox> {
     return json['savedtosent'] != false;
   }
 
+  /// Sends a new email to the address of a contact. False when it was sent but
+  /// not saved in the sent folder.
+  Future<bool> send({
+    required String to,
+    required String subject,
+    required String text,
+  }) async {
+    final json = await ref
+        .read(mediadbServiceProvider)
+        .mailbox('send', body: {'to': to, 'subject': subject, 'text': text});
+    ref.invalidate(conversationProvider);
+    return json['savedtosent'] != false;
+  }
+
   Future<Uint8List> attachment(String messageId, int index) async {
     final json = await ref
         .read(mediadbServiceProvider)
@@ -158,6 +174,26 @@ final inboxProvider = AsyncNotifierProvider<InboxNotifier, Inbox>(
   InboxNotifier.new,
   retry: _noRetry,
 );
+
+/// Everyone the user can mail: contacts with recent mail first, then the other
+/// contacts with an email address, by name. Empty without a mail account.
+final mailContactsProvider = Provider<List<MailContact>>((ref) {
+  final inbox = ref.watch(inboxProvider).value;
+  if (inbox == null || !inbox.connected) return const [];
+  final recent = {for (final c in inbox.contacts) c.id};
+  final others = [
+    for (final c
+        in ref.watch(allClientsProvider).value?.values ??
+            const <NewClientRecord>[])
+      if (!recent.contains(c.id) && c.addresses.isNotEmpty)
+        MailContact(
+          id: c.id,
+          name: c.name.isEmpty ? c.email : c.name,
+          email: c.email,
+        ),
+  ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  return [...inbox.contacts, ...others];
+});
 
 /// A contact and all mail from and to it, newest first.
 typedef Conversation = ({MailContact contact, List<MailSummary> messages});
