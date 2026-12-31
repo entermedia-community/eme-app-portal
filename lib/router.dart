@@ -61,16 +61,20 @@ final routerProvider = Provider<GoRouter>((ref) {
   }
 
   /// A form opens on top of the page it belongs to.
-  GoRoute form(String path, Widget Function(Map<String, String> ids) page) =>
-      GoRoute(
-        path: path,
-        parentNavigatorKey: rootKey,
-        onExit: confirmLeave,
-        pageBuilder: (_, state) => formDialogPage(
-          key: state.pageKey,
-          child: page(state.pathParameters),
-        ),
-      );
+  GoRoute form(
+    String path,
+    Widget Function(Map<String, String> ids) page, {
+    bool sheet = false,
+  }) => GoRoute(
+    path: path,
+    parentNavigatorKey: rootKey,
+    onExit: confirmLeave,
+    pageBuilder: (_, state) => formDialogPage(
+      key: state.pageKey,
+      sheet: sheet,
+      child: page(state.pathParameters),
+    ),
+  );
 
   final router = GoRouter(
     navigatorKey: rootKey,
@@ -176,7 +180,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 const NoTransitionPage(child: MailboxPage()),
             routes: [
               form('account', (_) => const EditMailAccountPage()),
-              form('compose', (_) => const ComposePage()),
+              form('compose', (_) => const ComposePage(), sheet: true),
             ],
           ),
           GoRoute(
@@ -189,7 +193,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
             // Found before the message route below.
             routes: [
-              form('compose', (ids) => ComposePage(contactId: ids['contactId'])),
+              form(
+                'compose',
+                (ids) => ComposePage(contactId: ids['contactId']),
+                sheet: true,
+              ),
             ],
           ),
           GoRoute(

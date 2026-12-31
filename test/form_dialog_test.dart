@@ -92,4 +92,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(frame, findsNothing);
   });
+
+  testWidgets('an email slides up into the bottom left corner', (tester) async {
+    final container = await pumpApp(
+      tester,
+      user: ada,
+      size: desktop,
+      mediadb: FakeMediadb()..mailConnected = true,
+      path: '/mailbox',
+    );
+    await tester.tap(find.text('Compose'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final frame = find.byType(FormFrame);
+    final moving = tester.getRect(frame);
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(frame);
+    expect(moving.top, greaterThan(rect.top));
+    expect(moving.left, rect.left);
+    expect(rect.left, 24);
+    expect(rect.width, 560);
+    expect(rect.bottom, desktop.height);
+    expect(rect.top, greaterThanOrEqualTo(24));
+
+    // A message is in the footer and leaves the buttons free.
+    ScaffoldMessenger.of(tester.element(frame))
+        .showSnackBar(const SnackBar(content: Text('Could not send')));
+    await tester.pumpAndSettle();
+    final message = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Could not send'),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(message.left, greaterThan(rect.left));
+    final send = tester.getRect(find.widgetWithText(FilledButton, 'Send'));
+    expect(message.right, lessThan(send.left));
+    expect(
+      message.top,
+      greaterThan(tester.getRect(find.text('Attach files')).bottom),
+    );
+
+    // What was typed survives a small window, which it fills.
+    await tester.enterText(find.byType(TextFormField).last, 'Typed');
+    tester.view.physicalSize = const Size(400, 800);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(frame), const Rect.fromLTWH(0, 0, 400, 800));
+    expect(find.text('Typed'), findsOneWidget);
+    tester.view.physicalSize = desktop;
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(const Offset(1100, 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(frame, findsNothing);
+    expect(container.read(routerProvider).state.uri.toString(), '/mailbox');
+  });
 }

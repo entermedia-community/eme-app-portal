@@ -8,26 +8,48 @@ const _dialogWidth = 720.0;
 bool _isDialog(BuildContext context) =>
     MediaQuery.sizeOf(context).width >= _dialogWidth;
 
+/// Where a [formDialogPage] that is a sheet stands, at least [_sheetMargin]
+/// from the sides of the window.
+const _sheetCorner = Alignment.bottomLeft;
+const _sheetWidth = 560.0;
+const _sheetMargin = 24.0;
+
 /// The page of a form route. One page type for every size, so a form being
 /// filled in survives a resize.
-Page<void> formDialogPage({required LocalKey key, required Widget child}) =>
-    CustomTransitionPage(
-      key: key,
-      opaque: false,
-      fullscreenDialog: true, // a close button instead of a back arrow
-      barrierDismissible: true, // Escape while no field has the focus
-      barrierLabel: 'Close',
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 150),
-      reverseTransitionDuration: const Duration(milliseconds: 100),
-      transitionsBuilder: (_, animation, _, child) =>
-          FadeTransition(opacity: animation, child: child),
-      child: _FormDialog(child: child),
-    );
+///
+/// With [sheet], it slides up from the bottom and stays in a corner instead of
+/// opening in the middle.
+Page<void> formDialogPage({
+  required LocalKey key,
+  required Widget child,
+  bool sheet = false,
+}) => CustomTransitionPage(
+  key: key,
+  opaque: false,
+  fullscreenDialog: true, // a close button instead of a back arrow
+  barrierDismissible: true, // Escape while no field has the focus
+  barrierLabel: 'Close',
+  barrierColor: sheet ? Colors.black12 : Colors.black54,
+  transitionDuration: Duration(milliseconds: sheet ? 250 : 150),
+  reverseTransitionDuration: Duration(milliseconds: sheet ? 150 : 100),
+  transitionsBuilder: (_, animation, _, child) => sheet
+      ? SlideTransition(
+          position: animation.drive(
+            Tween(
+              begin: const Offset(0, 1),
+              end: Offset.zero,
+            ).chain(CurveTween(curve: Curves.easeOutCubic)),
+          ),
+          child: child,
+        )
+      : FadeTransition(opacity: animation, child: child),
+  child: _FormDialog(sheet: sheet, child: child),
+);
 
 class _FormDialog extends StatefulWidget {
-  const _FormDialog({required this.child});
+  const _FormDialog({required this.sheet, required this.child});
 
+  final bool sheet;
   final Widget child;
 
   @override
@@ -59,49 +81,92 @@ class _FormDialogState extends State<_FormDialog> {
     }
   }
 
+  /// Messages in the footer of the sheet, beside its button: elsewhere they
+  /// would cover the button that has to be pressed again.
+  SnackBarThemeData _sheetMessages(BuildContext context) {
+    final free =
+        MediaQuery.sizeOf(context).width - _sheetWidth - 2 * _sheetMargin;
+    const side = _sheetMargin + 16;
+    const button = 136;
+    // Not a copy of the app's: its width would center them in the window.
+    return SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      insetPadding: EdgeInsets.fromLTRB(
+        side + free * (_sheetCorner.x + 1) / 2,
+        0,
+        side + button + free * (1 - _sheetCorner.x) / 2,
+        12,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dialog = _isDialog(context);
+    final sheet = dialog && widget.sheet;
     void close() => Navigator.of(context).maybePop();
     // Its own messenger: messages show above the barrier, and not a second
     // time on the page behind it.
+    final theme = Theme.of(context);
     return ScaffoldMessenger(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Stack(
-          children: [
-            Positioned.fill(child: ModalBarrier(onDismiss: close)),
-            SafeArea(
-              left: dialog,
-              top: dialog,
-              right: dialog,
-              bottom: dialog,
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.all(dialog ? 24 : 0),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: dialog ? 640 : double.infinity,
-                    ),
-                    child: Material(
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(dialog ? 16 : 0),
-                      clipBehavior: Clip.antiAlias,
-                      // Escape in a field; the scaffold keeps it from the route.
-                      child: Actions(
-                        actions: {
-                          DismissIntent: CallbackAction<DismissIntent>(
-                            onInvoke: (_) => close(),
-                          ),
-                        },
-                        child: widget.child,
+      child: Theme(
+        data: sheet
+            ? theme.copyWith(snackBarTheme: _sheetMessages(context))
+            : theme,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Stack(
+            children: [
+              Positioned.fill(child: ModalBarrier(onDismiss: close)),
+              SafeArea(
+                left: dialog,
+                top: dialog,
+                right: dialog,
+                bottom: dialog,
+                child: Align(
+                  alignment: sheet ? _sheetCorner : Alignment.center,
+                  child: Padding(
+                    padding: sheet
+                        ? const EdgeInsets.fromLTRB(
+                            _sheetMargin,
+                            _sheetMargin,
+                            _sheetMargin,
+                            0,
+                          )
+                        : EdgeInsets.all(dialog ? 24 : 0),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: sheet
+                            ? _sheetWidth
+                            : dialog
+                            ? 640
+                            : double.infinity,
+                      ),
+                      child: Material(
+                        color: Theme.of(context).colorScheme.surface,
+                        elevation: sheet ? 12 : 0,
+                        borderRadius: sheet
+                            ? const BorderRadius.vertical(
+                                top: Radius.circular(16),
+                              )
+                            : BorderRadius.circular(dialog ? 16 : 0),
+                        clipBehavior: Clip.antiAlias,
+                        // Escape in a field; the scaffold keeps it from the route.
+                        child: Actions(
+                          actions: {
+                            DismissIntent: CallbackAction<DismissIntent>(
+                              onInvoke: (_) => close(),
+                            ),
+                          },
+                          child: widget.child,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
