@@ -40,11 +40,6 @@ class AppShell extends StatelessWidget {
         _frame(context),
         ComposeWindow(
           fullScreen: small,
-          left: small
-              ? 0
-              : isWideLayout(context)
-              ? _sidebarWidth
-              : _railWidth,
           barBottom: small
               ? _navigationBarHeight + MediaQuery.paddingOf(context).bottom
               : 0,
@@ -138,8 +133,7 @@ class AppShell extends StatelessWidget {
 
 const _sidebarWidth = 208.0;
 
-/// Material's own sizes, which the draft window stays clear of.
-const _railWidth = 80.0;
+/// Material's own size, which the minimized draft stays clear of.
 const _navigationBarHeight = 80.0;
 
 const _themes = [

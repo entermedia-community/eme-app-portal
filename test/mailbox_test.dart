@@ -447,9 +447,9 @@ void main() {
           matching: find.byType(FractionalTranslation),
         )
         .first;
-    // Bottom left, beside the sidebar.
+    // Bottom right.
     final rect = tester.getRect(window);
-    expect(rect.left, 208 + 24);
+    expect(rect.right, desktop.width - 24);
     expect(rect.width, 560);
     expect(rect.bottom, desktop.height);
 

@@ -49,18 +49,16 @@ Future<void> openCompose(
 const _windowWidth = 560.0;
 const _windowHeight = 660.0;
 
-/// The email being written, in the bottom left corner of the page. It fills a
+/// The email being written, in the bottom right corner. It fills a
 /// small window, and is a bar when minimized. The page around it can be used.
 class ComposeWindow extends ConsumerWidget {
   const ComposeWindow({
     super.key,
-    required this.left,
     required this.barBottom,
     required this.fullScreen,
   });
 
-  /// Space for the navigation beside it, and below the bar.
-  final double left;
+  /// Space for the navigation below the bar.
   final double barBottom;
   final bool fullScreen;
 
@@ -73,13 +71,13 @@ class ComposeWindow extends ConsumerWidget {
       padding: fill
           ? EdgeInsets.zero
           : EdgeInsets.fromLTRB(
-              left + (fullScreen ? 8 : 24),
+              fullScreen ? 8 : 24,
               24,
               fullScreen ? 8 : 24,
               draft.minimized ? barBottom : 0,
             ),
       child: Align(
-        alignment: Alignment.bottomLeft,
+        alignment: Alignment.bottomRight,
         child: ConstrainedBox(
           constraints: fill
               ? const BoxConstraints()
